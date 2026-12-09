@@ -3046,6 +3046,183 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
   return mapped;
 }
 
+const NVA_MEDIA_PREFIX = 'nva_media://';
+const resolvedMediaCache = new Map<string, string>();
+
+function stripUndefinedDeep(obj: any): any {
+  if (Array.isArray(obj)) {
+    return obj.map(stripUndefinedDeep).filter(v => v !== undefined);
+  }
+  if (obj && typeof obj === 'object' && !(obj instanceof Date)) {
+    const res: any = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined) {
+        res[k] = stripUndefinedDeep(v);
+      }
+    }
+    return res;
+  }
+  return obj;
+}
+
+function estimatePayloadBytes(obj: any): number {
+  try {
+    return new Blob([JSON.stringify(obj)]).size;
+  } catch {
+    return JSON.stringify(obj).length * 2;
+  }
+}
+
+async function saveDataUrlToCampConfig(mediaId: string, dataUrl: string): Promise<string> {
+  const refUrl = `${NVA_MEDIA_PREFIX}${mediaId}`;
+  resolvedMediaCache.set(refUrl, dataUrl);
+  const now = new Date().toISOString();
+  const CHUNK_SIZE = 550_000;
+
+  if (dataUrl.length <= CHUNK_SIZE) {
+    await setDoc(doc(db, 'camp_config', mediaId), {
+      chunked: false,
+      dataUrl,
+      updatedAt: now
+    });
+    return refUrl;
+  }
+
+  const chunkCount = Math.ceil(dataUrl.length / CHUNK_SIZE);
+  const writes: Promise<any>[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const chunkData = dataUrl.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    writes.push(
+      setDoc(doc(db, 'camp_config', `${mediaId}_chunk_${i}`), {
+        data: chunkData,
+        updatedAt: now
+      })
+    );
+  }
+  await Promise.all(writes);
+  await setDoc(doc(db, 'camp_config', mediaId), {
+    chunked: true,
+    chunkCount,
+    updatedAt: now
+  });
+  return refUrl;
+}
+
+async function loadDataUrlFromCampConfig(url: string): Promise<string> {
+  if (!url || typeof url !== 'string' || !url.startsWith(NVA_MEDIA_PREFIX)) {
+    return url;
+  }
+  const cached = resolvedMediaCache.get(url);
+  if (cached) return cached;
+
+  if (isDemoMode || !db) return url;
+  const mediaId = url.slice(NVA_MEDIA_PREFIX.length);
+  try {
+    const snap = await getDoc(doc(db, 'camp_config', mediaId));
+    if (!snap.exists()) return '';
+    const d = snap.data() || {};
+    if (d.chunked && typeof d.chunkCount === 'number') {
+      const chunkSnaps = await Promise.all(
+        Array.from({ length: d.chunkCount }, (_, idx) =>
+          getDoc(doc(db, 'camp_config', `${mediaId}_chunk_${idx}`))
+        )
+      );
+      const joined = chunkSnaps.map(cs => (cs.exists() ? (cs.data()?.data || '') : '')).join('');
+      if (joined) resolvedMediaCache.set(url, joined);
+      return joined;
+    }
+    const val = typeof d.dataUrl === 'string' ? d.dataUrl : '';
+    if (val) resolvedMediaCache.set(url, val);
+    return val;
+  } catch (err) {
+    console.warn('Errore risoluzione media camp_config:', mediaId, err);
+    return '';
+  }
+}
+
+export async function resolveEventMedia(evento: EventoCampTorneo): Promise<EventoCampTorneo> {
+  const resolveList = async (arr?: string[]): Promise<string[]> => {
+    if (!Array.isArray(arr) || arr.length === 0) return [];
+    const resolved = await Promise.all(arr.map(u => loadDataUrlFromCampConfig(u)));
+    return resolved.filter(Boolean);
+  };
+
+  const [locandinaUrl, pdfModuloCartaceoUrl, locandineExtra, fotoGallery, archivioFoto] = await Promise.all([
+    evento.locandinaUrl ? loadDataUrlFromCampConfig(evento.locandinaUrl) : Promise.resolve(''),
+    evento.pdfModuloCartaceoUrl ? loadDataUrlFromCampConfig(evento.pdfModuloCartaceoUrl) : Promise.resolve(''),
+    resolveList(evento.locandineExtra),
+    resolveList(evento.fotoGallery),
+    evento.archivio?.foto ? resolveList(evento.archivio.foto) : Promise.resolve([])
+  ]);
+
+  return {
+    ...evento,
+    locandinaUrl: locandinaUrl || '',
+    pdfModuloCartaceoUrl: pdfModuloCartaceoUrl || '',
+    locandineExtra,
+    fotoGallery,
+    archivio: evento.archivio ? {
+      ...evento.archivio,
+      foto: archivioFoto.length > 0 ? archivioFoto : fotoGallery
+    } : undefined
+  };
+}
+
+async function offloadEventMediaIfNeeded(eventId: string, cleanData: any): Promise<any> {
+  const cloned = stripUndefinedDeep(cleanData);
+
+  // 1. Always offload large PDF DataURLs so they never consume the 1MB Firestore document budget
+  if (typeof cloned.pdfModuloCartaceoUrl === 'string' && cloned.pdfModuloCartaceoUrl.startsWith('data:') && cloned.pdfModuloCartaceoUrl.length > 50_000) {
+    cloned.pdfModuloCartaceoUrl = await saveDataUrlToCampConfig(`ev_pdf_${eventId}`, cloned.pdfModuloCartaceoUrl);
+  }
+
+  // 2. If total document size is still > 500 KB, offload DataURL gallery/poster images individually
+  if (estimatePayloadBytes(cloned) > 500_000) {
+    if (Array.isArray(cloned.locandineExtra)) {
+      cloned.locandineExtra = await Promise.all(
+        cloned.locandineExtra.map(async (u: string, i: number) => {
+          if (typeof u === 'string' && u.startsWith('data:')) {
+            return saveDataUrlToCampConfig(`ev_poster_${eventId}_${i}_${u.length}`, u);
+          }
+          return u;
+        })
+      );
+    }
+
+    if (Array.isArray(cloned.fotoGallery)) {
+      cloned.fotoGallery = await Promise.all(
+        cloned.fotoGallery.map(async (u: string, i: number) => {
+          if (typeof u === 'string' && u.startsWith('data:')) {
+            return saveDataUrlToCampConfig(`ev_gal_${eventId}_${i}_${u.length}`, u);
+          }
+          return u;
+        })
+      );
+      if (cloned.archivio && Array.isArray(cloned.archivio.foto)) {
+        cloned.archivio.foto = [...cloned.fotoGallery];
+      }
+    }
+
+    if (cloned.archivio && Array.isArray(cloned.archivio.foto)) {
+      cloned.archivio.foto = await Promise.all(
+        cloned.archivio.foto.map(async (u: string, i: number) => {
+          if (typeof u === 'string' && u.startsWith('data:')) {
+            return saveDataUrlToCampConfig(`ev_arch_${eventId}_${i}_${u.length}`, u);
+          }
+          return u;
+        })
+      );
+    }
+  }
+
+  // 3. Final safety net: if main cover locandinaUrl still pushes doc > 650 KB, offload it too
+  if (estimatePayloadBytes(cloned) > 650_000 && typeof cloned.locandinaUrl === 'string' && cloned.locandinaUrl.startsWith('data:')) {
+    cloned.locandinaUrl = await saveDataUrlToCampConfig(`ev_cover_${eventId}_${cloned.locandinaUrl.length}`, cloned.locandinaUrl);
+  }
+
+  return cloned;
+}
+
 export async function getCampTorneiAll(): Promise<EventoCampTorneo[]> {
   const collectionName = 'eventi_camp_tornei';
   if (isDemoMode) {
@@ -3055,11 +3232,12 @@ export async function getCampTorneiAll(): Promise<EventoCampTorneo[]> {
   try {
     const ref = collection(db, collectionName);
     const snapshot = await getDocs(ref);
-    const eventi: EventoCampTorneo[] = [];
+    const rawEventi: EventoCampTorneo[] = [];
     snapshot.forEach(docSnap => {
-      eventi.push(mapToUnifiedEvento(docSnap.data(), docSnap.id));
+      rawEventi.push(mapToUnifiedEvento(docSnap.data(), docSnap.id));
     });
-    return eventi.sort((a, b) => a.ordine - b.ordine);
+    const resolved = await Promise.all(rawEventi.map(ev => resolveEventMedia(ev)));
+    return resolved.sort((a, b) => a.ordine - b.ordine);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, collectionName);
     return [];
@@ -3069,10 +3247,7 @@ export async function getCampTorneiAll(): Promise<EventoCampTorneo[]> {
 export async function addCampTorneo(evento: Omit<EventoCampTorneo, 'id'>): Promise<EventoCampTorneo> {
   const collectionName = 'eventi_camp_tornei';
   const now = new Date().toISOString();
-  const cleanData: any = {};
-  Object.entries(evento).forEach(([key, val]) => {
-    if (val !== undefined) cleanData[key] = val;
-  });
+  const cleanData = stripUndefinedDeep(evento);
   cleanData.createdAt = now;
   cleanData.updatedAt = now;
 
@@ -3089,7 +3264,8 @@ export async function addCampTorneo(evento: Omit<EventoCampTorneo, 'id'>): Promi
   try {
     const ref = collection(db, collectionName);
     const docRef = doc(ref);
-    await setDoc(docRef, cleanData);
+    const firestorePayload = await offloadEventMediaIfNeeded(docRef.id, cleanData);
+    await setDoc(docRef, firestorePayload);
     return mapToUnifiedEvento({ ...cleanData, id: docRef.id }, docRef.id);
   } catch (error) {
     console.error("Errore addCampTorneo:", error);
@@ -3100,10 +3276,7 @@ export async function addCampTorneo(evento: Omit<EventoCampTorneo, 'id'>): Promi
 export async function updateCampTorneo(id: string, dati: Partial<EventoCampTorneo>): Promise<void> {
   const collectionName = 'eventi_camp_tornei';
   const now = new Date().toISOString();
-  const cleanData: any = {};
-  Object.entries(dati).forEach(([key, val]) => {
-    if (val !== undefined) cleanData[key] = val;
-  });
+  const cleanData = stripUndefinedDeep(dati);
   cleanData.updatedAt = now;
 
   if (isDemoMode) {
@@ -3114,7 +3287,8 @@ export async function updateCampTorneo(id: string, dati: Partial<EventoCampTorne
   }
   try {
     const docRef = doc(db, collectionName, id);
-    await setDoc(docRef, cleanData, { merge: true });
+    const firestorePayload = await offloadEventMediaIfNeeded(id, cleanData);
+    await setDoc(docRef, firestorePayload, { merge: true });
   } catch (error) {
     console.error("Errore updateCampTorneo:", error);
     throw error;

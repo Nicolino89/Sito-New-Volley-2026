@@ -40,8 +40,10 @@ import {
   updateCampTorneo,
   deleteCampTorneo,
   mapToUnifiedEvento,
-  openPdfDocument
+  openPdfDocument,
+  caricaBlobSuStorage
 } from '../../../firebase-societa';
+import { compressImage, IMAGE_PRESETS, ImagePreset } from '../../../utils/imageCompressor';
 import { collection, getDocs, deleteDoc, doc } from 'firebase/firestore';
 
 interface TabCampTorneiProps {
@@ -58,9 +60,20 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savingEvent, setSavingEvent] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [uploadingPosters, setUploadingPosters] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<{ current: number; total: number } | null>(null);
+  const [nuovaGalleryUrl, setNuovaGalleryUrl] = useState('');
+
+  const uploadCompressedEventImage = async (file: File, preset: ImagePreset, storagePath: string): Promise<string> => {
+    try {
+      const comp = await compressImage(file, preset);
+      return await caricaBlobSuStorage(comp.blob, storagePath);
+    } catch {
+      return await caricaFileSuStorage(file, storagePath);
+    }
+  };
 
   const createEmptyEventForm = (): Omit<EventoCampTorneo, 'id'> => ({
     tipo: 'CAMP',
@@ -166,10 +179,12 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     setNuovaOfferta('');
     setNuovaEsclusa('');
     setNuovaLocandinaExtraUrl('');
+    setNuovaGalleryUrl('');
     setNuovaTappaOrario('');
     setNuovaTappaAttivita('');
     setNuovaFaqDomanda('');
     setNuovaFaqRisposta('');
+    setSaveError(null);
   };
 
   const handleOpenNewModal = () => {
@@ -259,8 +274,11 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
     if (!eventForm.titolo.trim() || !eventForm.dataPeriodo.trim()) {
-      showToast("Titolo e Periodo date sono obbligatori!", "error");
+      const msg = "Titolo e Periodo date sono obbligatori!";
+      setSaveError(msg);
+      showToast(msg, "error");
       return;
     }
 
@@ -302,8 +320,10 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       }
       setIsModalOpen(false);
       setEditingId(null);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error("Errore salvataggio evento:", err);
+      const msg = err?.message || "Errore nel salvataggio dell'evento.";
+      setSaveError(`Impossibile salvare: ${msg}`);
       showToast("Errore nel salvataggio dell'evento.", "error");
     } finally {
       setSavingEvent(false);
@@ -1083,15 +1103,17 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                           const file = e.target.files?.[0];
                           if (!file) return;
                           try {
-                            showToast("Caricamento immagine in corso...", "info");
-                            const url = await caricaFileSuStorage(file, `eventi/${Date.now()}_${file.name}`);
-                            setEventForm({ 
-                              ...eventForm, 
+                            showToast("Ottimizzazione e caricamento locandina...", "info");
+                            const url = await uploadCompressedEventImage(file, IMAGE_PRESETS.EVENTO_COVER, `eventi/${Date.now()}_cover.webp`);
+                            setEventForm(prev => ({
+                              ...prev,
                               locandinaUrl: url
-                            });
+                            }));
                             showToast("Locandina caricata con successo!", "success");
                           } catch (err) {
                             showToast("Errore caricamento immagine.", "error");
+                          } finally {
+                            e.target.value = '';
                           }
                         }}
                       />
@@ -1306,7 +1328,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                           const uploadedUrls: string[] = [];
                           for (let i = 0; i < files.length; i++) {
                             try {
-                              const url = await caricaFileSuStorage(files[i], `eventi/locandine_${Date.now()}_${i}_${files[i].name}`);
+                              const url = await uploadCompressedEventImage(files[i], IMAGE_PRESETS.EVENTO_COVER, `eventi/locandine_${Date.now()}_${i}.webp`);
                               if (url) uploadedUrls.push(url);
                             } catch (err) {
                               console.error("Errore upload locandina extra:", err);
@@ -1317,7 +1339,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                               ...prev,
                               locandineExtra: [...(prev.locandineExtra || []), ...uploadedUrls]
                             }));
-                            showToast(`${uploadedUrls.length} locandine aggiunte!`, "success");
+                            showToast(`${uploadedUrls.length} locandine aggiunte! Ricorda di cliccare Salva Modifiche.`, "success");
                           } else {
                             showToast("Errore nel caricamento locandine.", "error");
                           }
@@ -1712,7 +1734,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                               const f = files[i];
                               setGalleryProgress({ current: i + 1, total: files.length });
                               try {
-                                const url = await caricaFileSuStorage(f, `eventi/gallery_${Date.now()}_${i}_${f.name}`);
+                                const url = await uploadCompressedEventImage(f, IMAGE_PRESETS.CAROSELLO, `eventi/gallery_${Date.now()}_${i}.webp`);
                                 if (url) uploadedUrls.push(url);
                               } catch (err) {
                                 console.error("Errore upload file galleria:", err);
@@ -1720,16 +1742,18 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                             }
                             
                             if (uploadedUrls.length > 0) {
-                              const updatedList = [...(eventForm.fotoGallery || []), ...uploadedUrls];
-                              setEventForm({
-                                ...eventForm,
-                                fotoGallery: updatedList,
-                                archivio: {
-                                  ...(eventForm.archivio || { partecipanti: 0, etichettaEdizione: '', highlight: '', foto: [] }),
-                                  foto: updatedList
-                                }
+                              setEventForm(prev => {
+                                const updatedList = [...(prev.fotoGallery || []), ...uploadedUrls];
+                                return {
+                                  ...prev,
+                                  fotoGallery: updatedList,
+                                  archivio: {
+                                    ...(prev.archivio || { partecipanti: 0, etichettaEdizione: '', highlight: '', foto: [] }),
+                                    foto: updatedList
+                                  }
+                                };
                               });
-                              showToast(`${uploadedUrls.length} foto aggiunte alla galleria!`, "success");
+                              showToast(`${uploadedUrls.length} foto aggiunte! Ricorda di cliccare Salva Modifiche.`, "success");
                             } else {
                               showToast("Errore nel caricamento delle foto.", "error");
                             }
@@ -1741,6 +1765,39 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                         />
                       </label>
                     </div>
+                  </div>
+
+                  {/* Incolla link manuale foto galleria */}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Oppure incolla link foto galleria (https://...)"
+                      className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-xl px-3 py-2 text-xs text-zinc-900"
+                      value={nuovaGalleryUrl}
+                      onChange={e => setNuovaGalleryUrl(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!nuovaGalleryUrl.trim()) return;
+                        const cleanUrl = nuovaGalleryUrl.trim();
+                        setEventForm(prev => {
+                          const updatedList = [...(prev.fotoGallery || []), cleanUrl];
+                          return {
+                            ...prev,
+                            fotoGallery: updatedList,
+                            archivio: {
+                              ...(prev.archivio || { partecipanti: 0, etichettaEdizione: '', highlight: '', foto: [] }),
+                              foto: updatedList
+                            }
+                          };
+                        });
+                        setNuovaGalleryUrl('');
+                      }}
+                      className="px-3 py-2 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl cursor-pointer shrink-0"
+                    >
+                      + Aggiungi Link
+                    </button>
                   </div>
 
                   {/* Thumbnail gallery con controlli di riordino ed eliminazione */}
@@ -1837,6 +1894,13 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                 </div>
               </div>
 
+              {saveError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{saveError}</span>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200">
                 <button
                   type="button"
@@ -1848,14 +1912,16 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                 </button>
                 <button
                   type="submit"
-                  disabled={savingEvent}
+                  disabled={savingEvent || uploadingGallery || uploadingPosters}
                   className="bg-brand-yellow hover:bg-yellow-400 disabled:opacity-50 text-black font-bold px-5 py-2.5 rounded-xl text-xs cursor-pointer shadow flex items-center gap-2"
                 >
-                  {savingEvent && <Loader2 className="w-4 h-4 animate-spin text-black" />}
+                  {(savingEvent || uploadingGallery || uploadingPosters) && <Loader2 className="w-4 h-4 animate-spin text-black" />}
                   <span>
-                    {savingEvent 
-                      ? 'Salvataggio in corso...' 
-                      : (editingId ? 'Salva Modifiche' : 'Pubblica Evento')
+                    {uploadingGallery || uploadingPosters
+                      ? 'Caricamento foto in corso...'
+                      : savingEvent 
+                        ? 'Salvataggio in corso...' 
+                        : (editingId ? 'Salva Modifiche' : 'Pubblica Evento')
                     }
                   </span>
                 </button>

@@ -9,7 +9,8 @@ import {
   db,
   mapToUnifiedEvento,
   openPdfDocument,
-  downloadPdfDocument
+  downloadPdfDocument,
+  resolveEventMedia
 } from '../firebase-societa';
 import { 
   MapPin, 
@@ -533,16 +534,22 @@ export default function CampTornei() {
 
     setLoading(true);
     const ref = collection(db, 'eventi_camp_tornei');
-    const unsubscribe = onSnapshot(ref, (snapshot) => {
+    const unsubscribe = onSnapshot(ref, async (snapshot) => {
       const list: EventoCampTorneo[] = [];
       snapshot.forEach(docSnap => {
         list.push(mapToUnifiedEvento(docSnap.data(), docSnap.id));
       });
-      const sorted = list.sort((a, b) => a.ordine - b.ordine);
-      setEventi(sorted);
       try {
-        localStorage.setItem(CAMP_CACHE_KEY, JSON.stringify(sorted));
-      } catch (e) {}
+        const resolved = await Promise.all(list.map(ev => resolveEventMedia(ev)));
+        const sorted = resolved.sort((a, b) => a.ordine - b.ordine);
+        setEventi(sorted);
+        try {
+          localStorage.setItem(CAMP_CACHE_KEY, JSON.stringify(sorted));
+        } catch (e) {}
+      } catch (resolveErr) {
+        const sorted = list.sort((a, b) => a.ordine - b.ordine);
+        setEventi(sorted);
+      }
       setLoading(false);
     }, (error) => {
       console.error("Errore nel listener eventi_camp_tornei:", error);

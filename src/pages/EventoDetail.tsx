@@ -41,7 +41,8 @@ import {
   mapToUnifiedEvento, 
   getCampTorneiAll,
   openPdfDocument,
-  downloadPdfDocument
+  downloadPdfDocument,
+  resolveEventMedia
 } from '../firebase-societa';
 import { StoricoCarousel } from './CampTornei';
 
@@ -72,6 +73,7 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [waTopic, setWaTopic] = useState<string>('Info generali e disponibilità posti');
   const [waAtleta, setWaAtleta] = useState<string>('');
+  const [pastEditionPhotos, setPastEditionPhotos] = useState<string[]>([]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -94,39 +96,53 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
     const loadEvent = async () => {
       setLoading(true);
       try {
+        let loadedEvento: EventoCampTorneo | null = null;
+
         // 1. Try Firestore direct get
         if (!isDemoMode && db) {
           const docRef = doc(db, 'eventi_camp_tornei', id);
           const snap = await getDoc(docRef);
           if (snap.exists()) {
             const mapped = mapToUnifiedEvento(snap.data(), snap.id);
-            setEvento(mapped);
-            document.title = `${mapped.titolo} | New Volley Academy`;
-            setLoading(false);
-            return;
+            loadedEvento = await resolveEventMedia(mapped);
           }
         }
 
-        // 2. Fallback to list search (for demo or cached records)
+        // 2. Fallback to all list & collect past edition photos
         const all = await getCampTorneiAll();
-        const found = all.find(e => e.id === id || e.titolo.toLowerCase().replace(/\s+/g, '-') === id.toLowerCase());
-        if (found) {
-          setEvento(found);
-          document.title = `${found.titolo} | New Volley Academy`;
-        } else {
-          // If not found in primary collection, check other events
-          const ref = collection(db, 'eventi_camp_tornei');
-          const snapAll = await getDocs(ref);
-          let match: EventoCampTorneo | null = null;
-          snapAll.forEach(d => {
-            if (d.id === id) {
-              match = mapToUnifiedEvento(d.data(), d.id);
+        if (!loadedEvento) {
+          const found = all.find(e => e.id === id || e.titolo.toLowerCase().replace(/\s+/g, '-') === id.toLowerCase());
+          if (found) {
+            loadedEvento = await resolveEventMedia(found);
+          } else if (!isDemoMode && db) {
+            const ref = collection(db, 'eventi_camp_tornei');
+            const snapAll = await getDocs(ref);
+            let match: EventoCampTorneo | null = null;
+            snapAll.forEach(d => {
+              if (d.id === id) {
+                match = mapToUnifiedEvento(d.data(), d.id);
+              }
+            });
+            if (match) {
+              loadedEvento = await resolveEventMedia(match);
             }
-          });
-          if (match) {
-            setEvento(match);
-            document.title = `${match.titolo} | New Volley Academy`;
           }
+        }
+
+        if (loadedEvento) {
+          setEvento(loadedEvento);
+          document.title = `${loadedEvento.titolo} | New Volley Academy`;
+
+          // Raccogli eventuali foto da edizioni concluse dello stesso tipo (o altre edizioni storiche)
+          const sameTypeArchived = all
+            .filter(e => e.id !== loadedEvento!.id && e.stato === 'CONCLUSO' && e.tipo === loadedEvento!.tipo)
+            .flatMap(e => (e.fotoGallery && e.fotoGallery.length > 0 ? e.fotoGallery : (e.archivio?.foto || [])));
+          const anyArchived = sameTypeArchived.length > 0
+            ? sameTypeArchived
+            : all
+                .filter(e => e.id !== loadedEvento!.id && e.stato === 'CONCLUSO')
+                .flatMap(e => (e.fotoGallery && e.fotoGallery.length > 0 ? e.fotoGallery : (e.archivio?.foto || [])));
+          setPastEditionPhotos(Array.from(new Set(anyArchived.filter(Boolean))));
         }
       } catch (err) {
         console.error("Errore caricamento evento:", err);
@@ -699,29 +715,39 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
               </div>
             )}
 
-            {/* CAROSELLO FOTOGRAFICO DELLE SCORSE EDIZIONI (Se presenti foto caricate) */}
-            {photosList && photosList.length > 0 && (
-              <div className="bg-white rounded-3xl p-6 sm:p-9 shadow-sm border border-slate-200 space-y-6">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2.5 h-6 bg-[#FFE600] rounded-sm shadow-sm" />
-                    <div>
-                      <h3 className="text-xl sm:text-2xl font-black font-barlow uppercase tracking-tight text-slate-950 flex items-center gap-2">
-                        <Camera className="w-5 h-5 text-amber-500" />
-                        <span>Momenti & Foto delle Scorse Edizioni</span>
-                      </h3>
-                      <p className="text-xs text-slate-500 font-inter mt-0.5">
-                        Gli scatti più belli dal campo, partite, premiazioni e divertimento dei nostri atleti.
-                      </p>
-                    </div>
+            {/* CAROSELLO FOTOGRAFICO DELLE SCORSE EDIZIONI */}
+            <div className="bg-white rounded-3xl p-6 sm:p-9 shadow-sm border border-slate-200 space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-6 bg-[#FFE600] rounded-sm shadow-sm" />
+                  <div>
+                    <h3 className="text-xl sm:text-2xl font-black font-barlow uppercase tracking-tight text-slate-950 flex items-center gap-2">
+                      <Camera className="w-5 h-5 text-amber-500" />
+                      <span>Momenti & Foto delle Scorse Edizioni</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 font-inter mt-0.5">
+                      Gli scatti più belli dal campo, partite, premiazioni e divertimento dei nostri atleti.
+                    </p>
                   </div>
                 </div>
-
-                <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-md">
-                  <StoricoCarousel foto={photosList} />
-                </div>
               </div>
-            )}
+
+              <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-md">
+                <StoricoCarousel
+                  foto={
+                    photosList && photosList.length > 0
+                      ? photosList
+                      : pastEditionPhotos.length > 0
+                        ? pastEditionPhotos
+                        : [
+                            "https://images.unsplash.com/photo-1592656094267-764a45068526?w=1200&auto=format&fit=crop&q=80",
+                            "https://images.unsplash.com/photo-1544698310-74ea9d1c8258?w=1200&auto=format&fit=crop&q=80",
+                            "https://images.unsplash.com/photo-1526676023333-d15fae1b2756?w=1200&auto=format&fit=crop&q=80"
+                          ]
+                  }
+                />
+              </div>
+            </div>
 
           </div>
 
