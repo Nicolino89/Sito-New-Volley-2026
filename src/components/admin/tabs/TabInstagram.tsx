@@ -46,6 +46,7 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [previewImgError, setPreviewImgError] = useState(false);
+  const [dateText, setDateText] = useState<string>('');
 
   // Form per inserimento/modifica manuale
   const [form, setForm] = useState({
@@ -93,16 +94,48 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     }
   };
 
+  const formatReadableDatetime = (iso?: string) => {
+    return formatLocalInputDatetime(iso).replace('T', ' ');
+  };
+
+  const parseUserDatetimeToIso = (raw: string): string | null => {
+    const clean = raw.trim();
+    if (!clean) return null;
+    // Supporta YYYY-MM-DD HH:mm (o YYYY-MM-DDTHH:mm o solo YYYY-MM-DD)
+    const isoLike = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2}))?$/);
+    if (isoLike) {
+      const [, y, m, d, hh = '12', mm = '00'] = isoLike;
+      const dt = new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm));
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+    }
+    // Supporta DD/MM/YYYY HH:mm (o solo DD/MM/YYYY)
+    const itLike = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\s,]+(\d{1,2}):(\d{1,2}))?$/);
+    if (itLike) {
+      const [, d, m, y, hh = '12', mm = '00'] = itLike;
+      const dt = new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm));
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+    }
+    return null;
+  };
+
+  const extractInstagramShortcode = (url?: string): string | null => {
+    if (!url) return null;
+    const match = url.match(/instagram\.com\/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/i);
+    return match ? match[1] : null;
+  };
+
   const resetForm = () => {
+    const nowIso = new Date().toISOString();
     setEditingPostId(null);
     setStorageWarning(null);
     setPreviewImgError(false);
+    setDateText(formatReadableDatetime(nowIso));
     setForm({
       caption: '',
       media_url: '',
       media_type: 'IMAGE',
       permalink: 'https://www.instagram.com/p/',
-      timestamp: new Date().toISOString()
+      timestamp: nowIso
     });
   };
 
@@ -112,15 +145,17 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
   };
 
   const handleOpenEditModal = (post: InstagramPost) => {
+    const ts = post.timestamp || post.data_creazione || new Date().toISOString();
     setEditingPostId(post.id);
     setStorageWarning(null);
     setPreviewImgError(false);
+    setDateText(formatReadableDatetime(ts));
     setForm({
       caption: post.caption || '',
       media_url: post.media_url || post.thumbnail_url || '',
       media_type: (post.media_type as 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM') || 'IMAGE',
       permalink: post.permalink || 'https://www.instagram.com/newvolleyacademy/',
-      timestamp: post.timestamp || post.data_creazione || new Date().toISOString()
+      timestamp: ts
     });
     setModalManualOpen(true);
   };
@@ -239,15 +274,17 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
 
     try {
       setIsSaving(true);
-      const targetId = editingPostId || `manual_${Date.now()}`;
+      const shortcode = extractInstagramShortcode(form.permalink);
+      const targetId = editingPostId || (shortcode ? `ig_${shortcode}` : `manual_${Date.now()}`);
       const existingPost = editingPostId ? posts.find(p => p.id === editingPostId) : undefined;
+      const parsedTimestamp = parseUserDatetimeToIso(dateText) || form.timestamp || new Date().toISOString();
       await saveInstagramPost({
         id: targetId,
         caption: form.caption.trim(),
         media_url: form.media_url.trim(),
         media_type: form.media_type,
         permalink: form.permalink.trim() || 'https://www.instagram.com/newvolleyacademy/',
-        timestamp: form.timestamp || new Date().toISOString(),
+        timestamp: parsedTimestamp,
         visibile: existingPost ? existingPost.visibile !== false : true
       });
 
@@ -672,19 +709,38 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                   <label className="block text-xs font-mono uppercase text-zinc-400 mb-1.5 font-bold">
                     Data Pubblicazione
                   </label>
-                  <input
-                    type="datetime-local"
-                    value={formatLocalInputDatetime(form.timestamp)}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (!val) return;
-                      const parsed = new Date(val);
-                      if (!Number.isNaN(parsed.getTime())) {
-                        setForm(prev => ({ ...prev, timestamp: parsed.toISOString() }));
-                      }
-                    }}
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FFE600]"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="YYYY-MM-DD HH:mm (o GG/MM/AAAA HH:mm)"
+                      value={dateText}
+                      onChange={e => {
+                        const raw = e.target.value;
+                        setDateText(raw);
+                        const iso = parseUserDatetimeToIso(raw);
+                        if (iso) {
+                          setForm(prev => ({ ...prev, timestamp: iso }));
+                        }
+                      }}
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-[#FFE600]"
+                    />
+                    <input
+                      type="datetime-local"
+                      aria-label="Selettore calendario data pubblicazione"
+                      value={formatLocalInputDatetime(form.timestamp)}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        const parsed = new Date(val);
+                        if (!Number.isNaN(parsed.getTime())) {
+                          const iso = parsed.toISOString();
+                          setForm(prev => ({ ...prev, timestamp: iso }));
+                          setDateText(formatReadableDatetime(iso));
+                        }
+                      }}
+                      className="w-10 shrink-0 bg-zinc-900 border border-zinc-800 rounded-xl px-2 py-2.5 text-xs text-white focus:outline-none focus:border-[#FFE600] cursor-pointer"
+                    />
+                  </div>
                 </div>
               </div>
 

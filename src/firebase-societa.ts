@@ -755,11 +755,12 @@ export async function uploadBlobWithStatus(blob: Blob, pathDest: string): Promis
     return { url: downloadUrl, storageUploaded: true };
   } catch (error: any) {
     console.warn("Storage Blob upload fallito, utilizzo fallback DataURL:", error);
+    const hasUid = Boolean(firebaseAuth?.currentUser?.uid);
     return {
       url: await fallbackToDataURL(blob),
       storageUploaded: false,
       errorCode: error?.code || 'storage-error',
-      errorMessage: error?.message || 'Upload su Firebase Storage non riuscito'
+      errorMessage: `${error?.message || 'Upload su Firebase Storage non riuscito'} (auth=${hasUid ? 'ok' : 'missing'})`
     };
   }
 }
