@@ -14,15 +14,21 @@ import {
   Info,
   Calendar,
   Layers,
-  Play
+  Play,
+  Upload,
+  Pencil,
+  Loader2,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   InstagramPost, 
   getInstagramPostsAll, 
   saveInstagramPost, 
   deleteInstagramPost, 
-  toggleVisibilityInstagramPost 
+  toggleVisibilityInstagramPost,
+  caricaBlobSuStorage
 } from '../../../firebase-societa';
+import { compressImage, IMAGE_PRESETS } from '../../../utils/imageCompressor';
 
 interface TabInstagramProps {
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -32,9 +38,10 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
   const [posts, setPosts] = useState<InstagramPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalManualOpen, setModalManualOpen] = useState(false);
-  const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
-  // Form per inserimento manuale
+  // Form per inserimento/modifica manuale
   const [form, setForm] = useState({
     caption: '',
     media_url: '',
@@ -42,6 +49,102 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     permalink: 'https://www.instagram.com/p/',
     timestamp: new Date().toISOString()
   });
+
+  const isEphemeralInstagramUrl = (url?: string) => {
+    if (!url || url.startsWith('data:')) return false;
+    const lower = url.toLowerCase();
+    return (
+      lower.includes('cdninstagram.com') ||
+      lower.includes('fbcdn.net')
+    ) && !lower.includes('firebasestorage');
+  };
+
+  const formatLocalInputDatetime = (iso?: string) => {
+    try {
+      const d = iso ? new Date(iso) : new Date();
+      if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 16);
+      const offset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - offset).toISOString().slice(0, 16);
+    } catch {
+      return new Date().toISOString().slice(0, 16);
+    }
+  };
+
+  const resetForm = () => {
+    setEditingPostId(null);
+    setForm({
+      caption: '',
+      media_url: '',
+      media_type: 'IMAGE',
+      permalink: 'https://www.instagram.com/p/',
+      timestamp: new Date().toISOString()
+    });
+  };
+
+  const handleOpenCreateModal = () => {
+    resetForm();
+    setModalManualOpen(true);
+  };
+
+  const handleOpenEditModal = (post: InstagramPost) => {
+    setEditingPostId(post.id);
+    setForm({
+      caption: post.caption || '',
+      media_url: post.media_url || post.thumbnail_url || '',
+      media_type: (post.media_type as 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM') || 'IMAGE',
+      permalink: post.permalink || 'https://www.instagram.com/newvolleyacademy/',
+      timestamp: post.timestamp || post.data_creazione || new Date().toISOString()
+    });
+    setModalManualOpen(true);
+  };
+
+  const uploadImageFilePermanently = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast("Seleziona un file immagine valido (JPG, PNG, WebP)", "error");
+      return;
+    }
+    try {
+      setUploadingImage(true);
+      const { blob } = await compressImage(file, IMAGE_PRESETS.CAROSELLO);
+      const permanentUrl = await caricaBlobSuStorage(
+        blob,
+        `instagram_posts/manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.webp`
+      );
+      if (!permanentUrl) {
+        throw new Error("Impossibile ottenere URL immagine");
+      }
+      setForm(prev => ({ ...prev, media_url: permanentUrl }));
+      showToast("Foto salvata in modo permanente!", "success");
+    } catch (err) {
+      console.error("Errore upload foto Instagram:", err);
+      showToast("Errore durante il caricamento della foto", "error");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) {
+      await uploadImageFilePermanently(file);
+    }
+  };
+
+  const handlePasteImage = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith('image/')) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          await uploadImageFilePermanently(file);
+          break;
+        }
+      }
+    }
+  };
 
   const loadPosts = async () => {
     setLoading(true);
@@ -89,26 +192,27 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     }
 
     try {
+      const targetId = editingPostId || `manual_${Date.now()}`;
+      const existingPost = editingPostId ? posts.find(p => p.id === editingPostId) : undefined;
       const nuovo = await saveInstagramPost({
-        id: `manual_${Date.now()}`,
+        id: targetId,
         caption: form.caption.trim(),
         media_url: form.media_url.trim(),
         media_type: form.media_type,
         permalink: form.permalink.trim() || 'https://www.instagram.com/newvolleyacademy/',
         timestamp: form.timestamp || new Date().toISOString(),
-        visibile: true
+        visibile: existingPost ? existingPost.visibile !== false : true
       });
 
-      setPosts(prev => [nuovo, ...prev]);
-      setModalManualOpen(false);
-      setForm({
-        caption: '',
-        media_url: '',
-        media_type: 'IMAGE',
-        permalink: 'https://www.instagram.com/p/',
-        timestamp: new Date().toISOString()
+      setPosts(prev => {
+        if (editingPostId) {
+          return prev.map(p => (p.id === targetId ? nuovo : p));
+        }
+        return [nuovo, ...prev];
       });
-      showToast("Post Instagram salvato con successo!", "success");
+      setModalManualOpen(false);
+      resetForm();
+      showToast(editingPostId ? "Post Instagram aggiornato!" : "Post Instagram salvato con successo!", "success");
     } catch (e) {
       showToast("Errore durante il salvataggio manuale", "error");
     }
@@ -149,7 +253,7 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setModalManualOpen(true)}
+              onClick={handleOpenCreateModal}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-barlow font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer border border-zinc-700"
             >
               <Plus className="w-4 h-4 text-[#FFE600]" />
@@ -247,8 +351,17 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                       </span>
                     </div>
 
-                    {/* Badge Visibilità */}
-                    <div className="absolute top-2.5 right-2.5">
+                    {/* Badge Visibilità + Avviso URL temporaneo */}
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      {isEphemeralInstagramUrl(post.media_url || post.thumbnail_url) && (
+                        <span
+                          className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border bg-amber-500/20 text-amber-300 border-amber-500/40 flex items-center gap-1"
+                          title="URL CDN Instagram temporaneo: modifica e carica la foto da PC per renderla permanente"
+                        >
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          <span>LINK SCADE</span>
+                        </span>
+                      )}
                       <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border ${
                         isVisibile 
                           ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
@@ -287,6 +400,15 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          onClick={() => handleOpenEditModal(post)}
+                          className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-zinc-700 text-xs transition-colors cursor-pointer"
+                          title="Modifica post / carica foto permanente"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleToggleVisibility(post.id, isVisibile)}
                           className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
                             isVisibile
@@ -316,30 +438,89 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
         )}
       </div>
 
-      {/* Modal Inserimento Manuale */}
+      {/* Modal Inserimento / Modifica Manuale */}
       {modalManualOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-[#12131A] border border-zinc-800 rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl relative">
+        <div
+          onPaste={handlePasteImage}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overflow-y-auto"
+        >
+          <div className="bg-[#12131A] border border-zinc-800 rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl relative my-auto">
             <h3 className="text-lg font-barlow font-black uppercase text-white mb-1 flex items-center gap-2">
               <Instagram className="w-5 h-5 text-[#F77737]" />
-              <span>Aggiungi Post Instagram Manuale</span>
+              <span>{editingPostId ? 'Modifica Post Instagram' : 'Aggiungi Post Instagram Manuale'}</span>
             </h3>
             <p className="text-xs font-inter text-zinc-400 mb-5">
-              Inserisci i dettagli del post o del reel per mostrarlo sul sito senza attendere Make.com.
+              Carica la foto salvata dal PC (o incollala con <kbd className="px-1.5 py-0.5 bg-zinc-800 rounded text-zinc-200 font-mono text-[10px]">Ctrl+V</kbd>): verrà salvata in modo permanente e non scadrà mai.
             </p>
 
             <form onSubmit={handleSaveManual} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono uppercase text-zinc-400 mb-1.5 font-bold">
-                  URL Immagine / Copertina HD *
+              {/* Upload foto permanente da PC / Incolla */}
+              <div className="space-y-2">
+                <label className="block text-xs font-mono uppercase text-zinc-400 font-bold">
+                  Immagine / Copertina Permanente *
                 </label>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <label className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed transition-colors cursor-pointer text-xs font-barlow font-bold uppercase tracking-wider ${
+                    uploadingImage
+                      ? 'bg-zinc-900 border-amber-500/50 text-amber-400 cursor-wait'
+                      : 'bg-zinc-900/80 hover:bg-zinc-800 border-[#FFE600]/50 text-[#FFE600]'
+                  }`}>
+                    {uploadingImage ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Salvataggio permanente...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4" />
+                        <span>Carica Foto da PC (o premi Ctrl+V)</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingImage}
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {form.media_url && (
+                  <div className="flex items-center gap-3 p-2 rounded-xl bg-zinc-900/80 border border-zinc-800">
+                    <img
+                      src={form.media_url}
+                      alt="Anteprima"
+                      className="w-14 h-14 rounded-lg object-cover bg-black shrink-0 border border-zinc-700"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-mono text-emerald-400 font-bold truncate">
+                        {isEphemeralInstagramUrl(form.media_url)
+                          ? '⚠️ Link temporaneo IG'
+                          : '✓ Immagine pronta e permanente'}
+                      </p>
+                      <p className="text-[10px] font-mono text-zinc-500 truncate">{form.media_url.slice(0, 65)}...</p>
+                    </div>
+                  </div>
+                )}
+
+                {isEphemeralInstagramUrl(form.media_url) && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Questo link CDN di Instagram scadrà entro 24–48 ore. Salva la foto sul PC (o copiala e premi <strong>Ctrl+V</strong>) e usa il pulsante qui sopra per renderla permanente.
+                    </span>
+                  </div>
+                )}
+
                 <input
-                  type="url"
+                  type="text"
                   required
-                  placeholder="https://..."
+                  placeholder="Oppure incolla un URL immagine diretto (https://...)"
                   value={form.media_url}
                   onChange={e => setForm(prev => ({ ...prev, media_url: e.target.value }))}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FFE600]"
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-zinc-300 focus:outline-none focus:border-[#FFE600]"
                 />
               </div>
 
@@ -378,11 +559,17 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                   </label>
                   <input
                     type="datetime-local"
-                    value={form.timestamp.slice(0, 16)}
-                    onChange={e => setForm(prev => ({ ...prev, timestamp: new Date(e.target.value).toISOString() }))}
+                    value={formatLocalInputDatetime(form.timestamp)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      const parsed = new Date(val);
+                      if (!Number.isNaN(parsed.getTime())) {
+                        setForm(prev => ({ ...prev, timestamp: parsed.toISOString() }));
+                      }
+                    }}
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FFE600]"
-                  >
-                  </input>
+                  />
                 </div>
               </div>
 
@@ -402,16 +589,20 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setModalManualOpen(false)}
+                  onClick={() => {
+                    setModalManualOpen(false);
+                    resetForm();
+                  }}
                   className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-barlow font-bold text-xs uppercase cursor-pointer"
                 >
                   Annulla
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#FFE600] hover:bg-[#ebd400] text-zinc-950 font-barlow font-black text-xs uppercase tracking-wider cursor-pointer shadow-md"
+                  disabled={uploadingImage}
+                  className="px-5 py-2 rounded-xl bg-[#FFE600] hover:bg-[#ebd400] disabled:opacity-50 text-zinc-950 font-barlow font-black text-xs uppercase tracking-wider cursor-pointer shadow-md"
                 >
-                  Salva nel Feed
+                  {editingPostId ? 'Salva Modifiche' : 'Salva nel Feed'}
                 </button>
               </div>
             </form>
