@@ -24,7 +24,12 @@ import {
   ChevronRight,
   Sliders,
   Move,
-  Eye
+  Eye,
+  Tag,
+  Check,
+  XCircle,
+  HelpCircle,
+  ImagePlus
 } from 'lucide-react';
 import { 
   db, 
@@ -54,21 +59,25 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savingEvent, setSavingEvent] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadingPosters, setUploadingPosters] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<{ current: number; total: number } | null>(null);
 
-  // Form State
-  const [eventForm, setEventForm] = useState<Omit<EventoCampTorneo, 'id'>>({
+  const createEmptyEventForm = (): Omit<EventoCampTorneo, 'id'> => ({
     tipo: 'CAMP',
     titolo: '',
-    sottotitolo: '',
+    sottotitolo: 'Estate 2027',
     descrizione: '',
     dataPeriodo: '',
     location: 'Palasport Forlì',
-    locationDettaglio: 'Via Maroncelli 15, Forlì',
+    locationDettaglio: '',
+    targetEta: '',
+    orariInfo: '',
+    noteInfo: '',
     stato: 'ATTIVO',
     visibilitaIscrizioni: 'APERTE',
     linkIscrizione: '',
     locandinaUrl: '',
+    locandineExtra: [],
     locandinaFit: 'contain',
     locandinaAltezza: 480,
     locandinaPositionY: 50,
@@ -76,13 +85,26 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     fotoGallery: [],
     pdfModuloCartaceoUrl: '',
     pdfModuloCartaceoNome: '',
-    ordine: 1,
+    ordine: eventiList.length + 1,
+    cosaNonIncluso: [],
+    programmaGiornata: [],
+    faq: [],
+    promo: {
+      attiva: false,
+      titolo: '',
+      descrizione: '',
+      prezzoScontato: '',
+      prezzoOriginale: '',
+      scadenzaData: '',
+      etichettaScadenza: ''
+    },
     camp: {
       staffTecnico: 'Staff Qualificato NVA',
-      staffDettaglio: 'Allenatori Federali FIPAV',
+      staffDettaglio: '',
       quotaIscrizione: '150€ / settimana',
-      scontiTariffe: 'Sconto fratelli del 10%',
-      cosaCOffriamo: ['Kit Allenamento', 'Assicurazione FIPAV', 'Merenda']
+      scontiTariffe: '',
+      cosaCOffriamo: ['Kit Tecnico Ufficiale', 'Assicurazione', 'Merenda'],
+      cosaNonIncluso: []
     },
     torneo: {
       categoria: 'Under 16 Femminile',
@@ -97,8 +119,16 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     }
   });
 
+  // Form State
+  const [eventForm, setEventForm] = useState<Omit<EventoCampTorneo, 'id'>>(createEmptyEventForm);
+
   const [nuovaOfferta, setNuovaOfferta] = useState('');
-  const [nuovaFotoUrl, setNuovaFotoUrl] = useState('');
+  const [nuovaEsclusa, setNuovaEsclusa] = useState('');
+  const [nuovaLocandinaExtraUrl, setNuovaLocandinaExtraUrl] = useState('');
+  const [nuovaTappaOrario, setNuovaTappaOrario] = useState('');
+  const [nuovaTappaAttivita, setNuovaTappaAttivita] = useState('');
+  const [nuovaFaqDomanda, setNuovaFaqDomanda] = useState('');
+  const [nuovaFaqRisposta, setNuovaFaqRisposta] = useState('');
 
   const loadEventi = async () => {
     try {
@@ -132,57 +162,32 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     loadEventi();
   }, []);
 
+  const resetDraftInputs = () => {
+    setNuovaOfferta('');
+    setNuovaEsclusa('');
+    setNuovaLocandinaExtraUrl('');
+    setNuovaTappaOrario('');
+    setNuovaTappaAttivita('');
+    setNuovaFaqDomanda('');
+    setNuovaFaqRisposta('');
+  };
+
   const handleOpenNewModal = () => {
     setEditingId(null);
-    setNuovaFotoUrl('');
-    setEventForm({
-      tipo: 'CAMP',
-      titolo: '',
-      sottotitolo: 'Estate 2026',
-      descrizione: '',
-      dataPeriodo: '',
-      location: 'Palasport Forlì',
-      locationDettaglio: '',
-      stato: 'ATTIVO',
-      visibilitaIscrizioni: 'APERTE',
-      linkIscrizione: '',
-      locandinaUrl: '',
-      locandinaFit: 'contain',
-      locandinaAltezza: 480,
-      locandinaPositionY: 50,
-      locandinaPositionX: 50,
-      fotoGallery: [],
-      pdfModuloCartaceoUrl: '',
-      pdfModuloCartaceoNome: '',
-      ordine: eventiList.length + 1,
-      camp: {
-        staffTecnico: 'Staff Qualificato NVA',
-        staffDettaglio: '',
-        quotaIscrizione: '150€ / settimana',
-        scontiTariffe: '',
-        cosaCOffriamo: ['Kit Tecnico Ufficiale', 'Assicurazione', 'Merenda']
-      },
-      torneo: {
-        categoria: 'Under 16 Femminile',
-        numeroSquadre: 8,
-        statoTorneo: 'programmato'
-      },
-      archivio: {
-        partecipanti: 50,
-        etichettaEdizione: 'Edizione Passata',
-        highlight: '',
-        foto: []
-      }
-    });
+    resetDraftInputs();
+    setEventForm(createEmptyEventForm());
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (item: EventoCampTorneo) => {
     setEditingId(item.id);
-    setNuovaFotoUrl('');
+    resetDraftInputs();
     const existingGallery = Array.isArray(item.fotoGallery) && item.fotoGallery.length > 0
       ? item.fotoGallery
       : (Array.isArray(item.archivio?.foto) ? item.archivio.foto : []);
+    const existingNonIncluso = Array.isArray(item.cosaNonIncluso) && item.cosaNonIncluso.length > 0
+      ? item.cosaNonIncluso
+      : (Array.isArray(item.camp?.cosaNonIncluso) ? item.camp!.cosaNonIncluso : []);
 
     setEventForm({
       tipo: item.tipo || 'CAMP',
@@ -192,10 +197,14 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       dataPeriodo: item.dataPeriodo || '',
       location: item.location || '',
       locationDettaglio: item.locationDettaglio || '',
+      targetEta: item.targetEta || '',
+      orariInfo: item.orariInfo || '',
+      noteInfo: item.noteInfo || '',
       stato: item.stato || 'ATTIVO',
       visibilitaIscrizioni: item.visibilitaIscrizioni || 'APERTE',
       linkIscrizione: item.linkIscrizione || '',
       locandinaUrl: item.locandinaUrl || '',
+      locandineExtra: Array.isArray(item.locandineExtra) ? item.locandineExtra : [],
       locandinaFit: item.locandinaFit || 'contain',
       locandinaAltezza: typeof item.locandinaAltezza === 'number' ? item.locandinaAltezza : 480,
       locandinaPositionY: typeof item.locandinaPositionY === 'number' ? item.locandinaPositionY : 50,
@@ -204,12 +213,34 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       pdfModuloCartaceoUrl: item.pdfModuloCartaceoUrl || '',
       pdfModuloCartaceoNome: item.pdfModuloCartaceoNome || '',
       ordine: item.ordine || 1,
-      camp: item.camp || {
-        staffTecnico: 'Staff Qualificato NVA',
-        staffDettaglio: '',
-        quotaIscrizione: '',
-        scontiTariffe: '',
-        cosaCOffriamo: ['Kit Allenamento', 'Assicurazione']
+      cosaNonIncluso: existingNonIncluso,
+      programmaGiornata: Array.isArray(item.programmaGiornata) ? item.programmaGiornata : [],
+      faq: Array.isArray(item.faq) ? item.faq : [],
+      promo: item.promo ? {
+        attiva: Boolean(item.promo.attiva),
+        titolo: item.promo.titolo || '',
+        descrizione: item.promo.descrizione || '',
+        prezzoScontato: item.promo.prezzoScontato || '',
+        prezzoOriginale: item.promo.prezzoOriginale || '',
+        scadenzaData: item.promo.scadenzaData || '',
+        etichettaScadenza: item.promo.etichettaScadenza || ''
+      } : {
+        attiva: false,
+        titolo: '',
+        descrizione: '',
+        prezzoScontato: '',
+        prezzoOriginale: '',
+        scadenzaData: '',
+        etichettaScadenza: ''
+      },
+      camp: {
+        staffTecnico: item.camp?.staffTecnico || 'Staff Qualificato NVA',
+        staffDettaglio: item.camp?.staffDettaglio || '',
+        quotaIscrizione: item.camp?.quotaIscrizione || '',
+        scontiTariffe: item.camp?.scontiTariffe || '',
+        cosaCOffriamo: Array.isArray(item.camp?.cosaCOffriamo) ? item.camp.cosaCOffriamo : ['Kit Allenamento', 'Assicurazione'],
+        cosaNonIncluso: existingNonIncluso,
+        numeroEdizione: item.camp?.numeroEdizione || ''
       },
       torneo: item.torneo || {
         categoria: 'Under 16',
@@ -235,13 +266,25 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
 
     setSavingEvent(true);
     try {
-      const payload = {
+      const cleanNonIncluso = (eventForm.cosaNonIncluso || []).map(s => s.trim()).filter(Boolean);
+      const cleanOffriamo = (eventForm.camp?.cosaCOffriamo || []).map(s => s.trim()).filter(Boolean);
+
+      const payload: Omit<EventoCampTorneo, 'id'> = {
         ...eventForm,
         locandinaFit: eventForm.locandinaFit || 'contain',
         locandinaAltezza: eventForm.locandinaAltezza || 480,
         locandinaPositionY: typeof eventForm.locandinaPositionY === 'number' ? eventForm.locandinaPositionY : 50,
         locandinaPositionX: typeof eventForm.locandinaPositionX === 'number' ? eventForm.locandinaPositionX : 50,
+        locandineExtra: (eventForm.locandineExtra || []).filter(Boolean),
         fotoGallery: eventForm.fotoGallery || [],
+        cosaNonIncluso: cleanNonIncluso,
+        programmaGiornata: (eventForm.programmaGiornata || []).filter(p => p.orario.trim() || p.attivita.trim()),
+        faq: (eventForm.faq || []).filter(f => f.domanda.trim() && f.risposta.trim()),
+        camp: eventForm.camp ? {
+          ...eventForm.camp,
+          cosaCOffriamo: cleanOffriamo,
+          cosaNonIncluso: cleanNonIncluso
+        } : undefined,
         archivio: {
           ...(eventForm.archivio || { partecipanti: 0, etichettaEdizione: '', highlight: '', foto: [] }),
           foto: eventForm.fotoGallery || []
@@ -249,28 +292,20 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       };
 
       if (editingId) {
+        await updateCampTorneo(editingId, payload);
         setEventiList(prev => prev.map(ev => ev.id === editingId ? { ...ev, ...payload, id: editingId } : ev));
         showToast("Modifiche salvate con successo!", "success");
-        setIsModalOpen(false);
-        setEditingId(null);
-        setSavingEvent(false);
-        await updateCampTorneo(editingId, payload);
       } else {
-        const tempId = `camp_${Date.now()}`;
-        const newEv = { id: tempId, ...payload };
-        setEventiList(prev => [newEv as any, ...prev]);
-        showToast("Nuovo evento pubblicato online!", "success");
-        setIsModalOpen(false);
-        setEditingId(null);
-        setSavingEvent(false);
         const res = await addCampTorneo(payload);
-        if (res && res.id) {
-          setEventiList(prev => prev.map(ev => ev.id === tempId ? { ...ev, id: res.id } : ev));
-        }
+        setEventiList(prev => [res, ...prev]);
+        showToast("Nuovo evento pubblicato online!", "success");
       }
+      setIsModalOpen(false);
+      setEditingId(null);
     } catch (err) {
       console.error(err);
       showToast("Errore nel salvataggio dell'evento.", "error");
+    } finally {
       setSavingEvent(false);
     }
   };
@@ -360,29 +395,45 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {displayedList.map(item => (
               <div key={item.id} className="bg-zinc-50/80 border border-zinc-200 hover:border-zinc-300 p-4 rounded-xl flex flex-col justify-between space-y-3 shadow-sm transition-all">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="bg-zinc-900 text-brand-yellow font-bold text-[10px] px-2 py-0.5 rounded uppercase">
-                      {item.tipo}
-                    </span>
-                    <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                      item.visibilitaIscrizioni === 'APERTE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                    }`}>
-                      {item.visibilitaIscrizioni === 'APERTE' ? 'Iscrizioni Aperte' : 'Iscrizioni Chiuse'}
-                    </span>
-                  </div>
-
-                  <h4 className="font-bold text-zinc-950 text-base mt-2">
-                    {item.titolo}
-                  </h4>
-                  {item.sottotitolo && (
-                    <p className="text-xs font-semibold text-amber-700 mt-0.5">{item.sottotitolo}</p>
+                <div className="flex gap-3">
+                  {item.locandinaUrl && (
+                    <div className="w-16 h-20 rounded-xl overflow-hidden bg-zinc-900 border border-zinc-300 shrink-0">
+                      <img src={item.locandinaUrl} alt={item.titolo} className="w-full h-full object-cover" />
+                    </div>
                   )}
-                  <p className="text-zinc-600 text-xs mt-1 line-clamp-2">
-                    {item.descrizione}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className="bg-zinc-900 text-brand-yellow font-bold text-[10px] px-2 py-0.5 rounded uppercase">
+                          {item.tipo}
+                        </span>
+                        {item.promo?.attiva && (
+                          <span className="bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[10px] px-2 py-0.5 rounded uppercase">
+                            🔥 Promo
+                          </span>
+                        )}
+                      </div>
+                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                        item.visibilitaIscrizioni === 'APERTE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                      }`}>
+                        {item.visibilitaIscrizioni === 'APERTE' ? 'Iscrizioni Aperte' : 'Iscrizioni Chiuse'}
+                      </span>
+                    </div>
 
-                  <div className="mt-3 pt-3 border-t border-zinc-200/80 flex items-center justify-between text-xs text-zinc-600 flex-wrap gap-2">
+                    <h4 className="font-bold text-zinc-950 text-base mt-1.5 truncate">
+                      {item.titolo}
+                    </h4>
+                    {item.sottotitolo && (
+                      <p className="text-xs font-semibold text-amber-700 mt-0.5 truncate">{item.sottotitolo}</p>
+                    )}
+                    <p className="text-zinc-600 text-xs mt-1 line-clamp-2">
+                      {item.descrizione}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="pt-2.5 border-t border-zinc-200/80 flex items-center justify-between text-xs text-zinc-600 flex-wrap gap-2">
                     <span className="flex items-center gap-1 font-semibold">
                       <Clock className="w-3.5 h-3.5 text-amber-500" /> {item.dataPeriodo}
                     </span>
@@ -432,20 +483,20 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
 
       {/* CREATE / EDIT EVENT MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-zinc-300 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-zinc-200 pb-3">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white border border-zinc-300 rounded-2xl w-full max-w-4xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-zinc-200 pb-3 sticky top-0 bg-white z-20">
               <h3 className="text-base font-bold text-zinc-950 flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-amber-500" />
                 {editingId ? `Modifica Evento: ${eventForm.titolo}` : 'Crea Nuovo Evento o Camp'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-zinc-400 hover:text-zinc-600 cursor-pointer">
+              <button onClick={() => setIsModalOpen(false)} className="text-zinc-400 hover:text-zinc-600 cursor-pointer p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEvent} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form onSubmit={handleSaveEvent} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
                   <label className="text-zinc-600 text-xs font-semibold uppercase">Tipo Evento *</label>
                   <select
@@ -477,7 +528,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   <input
                     type="text"
                     required
-                    placeholder="es. Summer Volley Camp 2026"
+                    placeholder="es. Summer Camp 2027"
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.titolo}
                     onChange={e => setEventForm({ ...eventForm, titolo: e.target.value })}
@@ -488,7 +539,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   <label className="text-zinc-600 text-xs font-semibold uppercase">Sottotitolo / Edizione</label>
                   <input
                     type="text"
-                    placeholder="es. 18ª Edizione"
+                    placeholder="es. New Volley Academy Estate 2027"
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.sottotitolo}
                     onChange={e => setEventForm({ ...eventForm, sottotitolo: e.target.value })}
@@ -500,7 +551,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   <input
                     type="text"
                     required
-                    placeholder="es. Dal 15 al 25 Luglio 2026"
+                    placeholder="es. Dal 27 Giugno al 3 Luglio 2027"
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.dataPeriodo}
                     onChange={e => setEventForm({ ...eventForm, dataPeriodo: e.target.value })}
@@ -512,10 +563,21 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   <input
                     type="text"
                     required
-                    placeholder="es. PalaMaroncelli, Forlì"
+                    placeholder="es. Villaggio San Pellegrino - Misano Adriatico"
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.location}
                     onChange={e => setEventForm({ ...eventForm, location: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-zinc-600 text-xs font-semibold uppercase">Dettaglio Sede / Hotel / Indirizzo</label>
+                  <input
+                    type="text"
+                    placeholder="es. Hotel 3 stelle, spiaggia privata, piscina, campi in sabbia e palestre"
+                    className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                    value={eventForm.locationDettaglio || ''}
+                    onChange={e => setEventForm({ ...eventForm, locationDettaglio: e.target.value })}
                   />
                 </div>
 
@@ -532,10 +594,21 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   </select>
                 </div>
 
+                <div className="space-y-1">
+                  <label className="text-zinc-600 text-xs font-semibold uppercase">Età / Target Partecipanti</label>
+                  <input
+                    type="text"
+                    placeholder="es. Ragazzi e Ragazze 9–18 anni (nati 2009–2018)"
+                    className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                    value={eventForm.targetEta || ''}
+                    onChange={e => setEventForm({ ...eventForm, targetEta: e.target.value })}
+                  />
+                </div>
+
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-zinc-600 text-xs font-semibold uppercase">Link Iscrizione (Golee o Google Forms)</label>
                   <input
-                    type="url"
+                    type="text"
                     placeholder="https://golee.it/..."
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.linkIscrizione || ''}
@@ -544,9 +617,9 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                 </div>
 
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-zinc-600 text-xs font-semibold uppercase">Descrizione / Presentazione</label>
+                  <label className="text-zinc-600 text-xs font-semibold uppercase">Descrizione / Presentazione Estesa</label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     placeholder="Descrivi l'evento o il camp..."
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={eventForm.descrizione}
@@ -554,14 +627,36 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   />
                 </div>
 
+                <div className="space-y-1">
+                  <label className="text-zinc-600 text-xs font-semibold uppercase">Orari / Check-in & Check-out</label>
+                  <input
+                    type="text"
+                    placeholder="es. Check-in Domenica ore 15:00 • Check-out Sabato ore 12:00"
+                    className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                    value={eventForm.orariInfo || ''}
+                    onChange={e => setEventForm({ ...eventForm, orariInfo: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-zinc-600 text-xs font-semibold uppercase">Note Utili / Documenti & Pagamenti</label>
+                  <input
+                    type="text"
+                    placeholder="es. Certificato medico non agonistico obbligatorio • Saldo rateale da Febbraio"
+                    className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                    value={eventForm.noteInfo || ''}
+                    onChange={e => setEventForm({ ...eventForm, noteInfo: e.target.value })}
+                  />
+                </div>
+
                 {/* Specifics for CAMP */}
                 {eventForm.tipo === 'CAMP' && (
                   <>
                     <div className="space-y-1">
-                      <label className="text-zinc-600 text-xs font-semibold uppercase">Staff Tecnico</label>
+                      <label className="text-zinc-600 text-xs font-semibold uppercase">Staff Tecnico & Ospiti</label>
                       <input
                         type="text"
-                        placeholder="es. Coach FIPAV Qualificati"
+                        placeholder="es. Staff Qualificato NVA - Super Star Caterina Bosetti"
                         className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                         value={eventForm.camp?.staffTecnico || ''}
                         onChange={e => setEventForm({
@@ -571,15 +666,41 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-zinc-600 text-xs font-semibold uppercase">Quota Iscrizione</label>
+                      <label className="text-zinc-600 text-xs font-semibold uppercase">Dettagli Staff & Ospiti (Esteso)</label>
                       <input
                         type="text"
-                        placeholder="es. 150€ / settimana"
+                        placeholder="es. Allenatori FIPAV di 2°/3° grado + Ospiti di Serie A1"
+                        className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                        value={eventForm.camp?.staffDettaglio || ''}
+                        onChange={e => setEventForm({
+                          ...eventForm,
+                          camp: { ...eventForm.camp!, staffDettaglio: e.target.value }
+                        })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-zinc-600 text-xs font-semibold uppercase">Quota Iscrizione Base</label>
+                      <input
+                        type="text"
+                        placeholder="es. 490€ / settimana"
                         className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                         value={eventForm.camp?.quotaIscrizione || ''}
                         onChange={e => setEventForm({
                           ...eventForm,
                           camp: { ...eventForm.camp!, quotaIscrizione: e.target.value }
+                        })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-zinc-600 text-xs font-semibold uppercase">Note Sconti / Agevolazioni Fisse</label>
+                      <input
+                        type="text"
+                        placeholder="es. Sconto fratelli -10% • Sconto tesserati NVA"
+                        className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
+                        value={eventForm.camp?.scontiTariffe || ''}
+                        onChange={e => setEventForm({
+                          ...eventForm,
+                          camp: { ...eventForm.camp!, scontiTariffe: e.target.value }
                         })}
                       />
                     </div>
@@ -617,6 +738,328 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                     </div>
                   </>
                 )}
+
+                {/* PROMOZIONE / SCONTO A TEMPO */}
+                <div className="sm:col-span-2 bg-gradient-to-br from-amber-50 to-yellow-50/60 border border-amber-300/80 rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Tag className="w-4 h-4 text-amber-600" />
+                      <div>
+                        <span className="text-xs font-black uppercase text-zinc-900 block">
+                          🔥 Promozione & Sconto a Tempo (Countdown Live)
+                        </span>
+                        <span className="text-[11px] text-zinc-600">
+                          Mostra un badge offerta con conto alla rovescia fino alla data scelta (es. sconto entro fine 2026).
+                        </span>
+                      </div>
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none bg-white px-3 py-1.5 rounded-xl border border-amber-300 shadow-xs">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(eventForm.promo?.attiva)}
+                        onChange={e => setEventForm({
+                          ...eventForm,
+                          promo: {
+                            ...(eventForm.promo || {}),
+                            attiva: e.target.checked
+                          }
+                        })}
+                        className="accent-amber-500 w-4 h-4 cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-zinc-900">
+                        {eventForm.promo?.attiva ? 'Promo Attiva' : 'Attiva Promo'}
+                      </span>
+                    </label>
+                  </div>
+
+                  {eventForm.promo?.attiva && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-200/80">
+                      <div className="space-y-1">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Titolo Promozione</label>
+                        <input
+                          type="text"
+                          placeholder="es. EARLY BIRD • PROMO FINE 2026"
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-semibold text-zinc-900"
+                          value={eventForm.promo?.titolo || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, titolo: e.target.value }
+                          })}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Data Scadenza Offerta (Countdown Automatico)</label>
+                        <input
+                          type="date"
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-semibold text-zinc-900"
+                          value={eventForm.promo?.scadenzaData || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, scadenzaData: e.target.value }
+                          })}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Sconto / Prezzo in Promo</label>
+                        <input
+                          type="text"
+                          placeholder="es. SCONTO 50€ (Caparra 50€)"
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-bold text-emerald-700"
+                          value={eventForm.promo?.prezzoScontato || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, prezzoScontato: e.target.value }
+                          })}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Prezzo Standard Barrato (Opzionale)</label>
+                        <input
+                          type="text"
+                          placeholder="es. € 490"
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-medium text-zinc-700"
+                          value={eventForm.promo?.prezzoOriginale || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, prezzoOriginale: e.target.value }
+                          })}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Etichetta Scadenza (Testo visibile)</label>
+                        <input
+                          type="text"
+                          placeholder="es. Valida fino al 31/12/2026"
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-medium text-zinc-900"
+                          value={eventForm.promo?.etichettaScadenza || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, etichettaScadenza: e.target.value }
+                          })}
+                        />
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-2">
+                        <label className="text-zinc-700 text-[11px] font-bold uppercase">Dettaglio / Regolamento Promo</label>
+                        <textarea
+                          rows={2}
+                          placeholder="es. Versando 50€ di acconto entro il 31/12/2026 blocchi il posto e ottieni 50€ di sconto immediato! Saldo da febbraio 2027."
+                          className="w-full bg-white border border-amber-300 rounded-xl p-2 text-xs font-medium text-zinc-900"
+                          value={eventForm.promo?.descrizione || ''}
+                          onChange={e => setEventForm({
+                            ...eventForm,
+                            promo: { ...eventForm.promo!, descrizione: e.target.value }
+                          })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* COSA È INCLUSO & COSA NON È INCLUSO */}
+                <div className="sm:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* COSA È INCLUSO */}
+                  <div className="bg-emerald-50/50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <div>
+                      <label className="text-emerald-950 text-xs font-black uppercase flex items-center gap-1.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        <span>Cosa è Incluso nella Quota</span>
+                      </label>
+                      <p className="text-[11px] text-emerald-800/80">
+                        Modifica, rimuovi o aggiungi ciò che è compreso nell'iscrizione.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      {(eventForm.camp?.cosaCOffriamo || []).map((voce, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={voce}
+                            onChange={e => {
+                              const next = [...(eventForm.camp?.cosaCOffriamo || [])];
+                              next[idx] = e.target.value;
+                              setEventForm({
+                                ...eventForm,
+                                camp: { ...(eventForm.camp || { staffTecnico: '', staffDettaglio: '', quotaIscrizione: '', scontiTariffe: '', cosaCOffriamo: [] }), cosaCOffriamo: next }
+                              });
+                            }}
+                            className="flex-1 bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 font-medium"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (eventForm.camp?.cosaCOffriamo || []).filter((_, i) => i !== idx);
+                              setEventForm({
+                                ...eventForm,
+                                camp: { ...(eventForm.camp || { staffTecnico: '', staffDettaglio: '', quotaIscrizione: '', scontiTariffe: '', cosaCOffriamo: [] }), cosaCOffriamo: next }
+                              });
+                            }}
+                            className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg cursor-pointer"
+                            title="Rimuovi voce"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Aggiungi voce inclusa..."
+                        value={nuovaOfferta}
+                        onChange={e => setNuovaOfferta(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (!nuovaOfferta.trim()) return;
+                            const next = [...(eventForm.camp?.cosaCOffriamo || []), nuovaOfferta.trim()];
+                            setEventForm({
+                              ...eventForm,
+                              camp: { ...(eventForm.camp || { staffTecnico: '', staffDettaglio: '', quotaIscrizione: '', scontiTariffe: '', cosaCOffriamo: [] }), cosaCOffriamo: next }
+                            });
+                            setNuovaOfferta('');
+                          }
+                        }}
+                        className="flex-1 bg-white border border-emerald-300 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!nuovaOfferta.trim()) return;
+                          const next = [...(eventForm.camp?.cosaCOffriamo || []), nuovaOfferta.trim()];
+                          setEventForm({
+                            ...eventForm,
+                            camp: { ...(eventForm.camp || { staffTecnico: '', staffDettaglio: '', quotaIscrizione: '', scontiTariffe: '', cosaCOffriamo: [] }), cosaCOffriamo: next }
+                          });
+                          setNuovaOfferta('');
+                        }}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Aggiungi
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {['Pensione Completa Hotel 3★', 'Spiaggia Privata & Piscina', 'Ingresso Aquafan Riccione', 'Kit Tecnico Ufficiale', 'Assicurazione FIPAV'].map(preset => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            const current = eventForm.camp?.cosaCOffriamo || [];
+                            if (current.includes(preset)) return;
+                            setEventForm({
+                              ...eventForm,
+                              camp: { ...(eventForm.camp || { staffTecnico: '', staffDettaglio: '', quotaIscrizione: '', scontiTariffe: '', cosaCOffriamo: [] }), cosaCOffriamo: [...current, preset] }
+                            });
+                          }}
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* COSA NON È INCLUSO */}
+                  <div className="bg-rose-50/50 border border-rose-200 rounded-2xl p-4 space-y-3">
+                    <div>
+                      <label className="text-rose-950 text-xs font-black uppercase flex items-center gap-1.5">
+                        <XCircle className="w-4 h-4 text-rose-600" />
+                        <span>Cosa NON è Incluso nella Quota</span>
+                      </label>
+                      <p className="text-[11px] text-rose-800/80">
+                        Specifica spese escluse (es. tassa di soggiorno, trasporto A/R, extra).
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      {(eventForm.cosaNonIncluso || []).map((voce, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={voce}
+                            onChange={e => {
+                              const next = [...(eventForm.cosaNonIncluso || [])];
+                              next[idx] = e.target.value;
+                              setEventForm({ ...eventForm, cosaNonIncluso: next });
+                            }}
+                            className="flex-1 bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 font-medium"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (eventForm.cosaNonIncluso || []).filter((_, i) => i !== idx);
+                              setEventForm({ ...eventForm, cosaNonIncluso: next });
+                            }}
+                            className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg cursor-pointer"
+                            title="Rimuovi voce"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Aggiungi voce NON inclusa..."
+                        value={nuovaEsclusa}
+                        onChange={e => setNuovaEsclusa(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (!nuovaEsclusa.trim()) return;
+                            setEventForm({
+                              ...eventForm,
+                              cosaNonIncluso: [...(eventForm.cosaNonIncluso || []), nuovaEsclusa.trim()]
+                            });
+                            setNuovaEsclusa('');
+                          }
+                        }}
+                        className="flex-1 bg-white border border-rose-300 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!nuovaEsclusa.trim()) return;
+                          setEventForm({
+                            ...eventForm,
+                            cosaNonIncluso: [...(eventForm.cosaNonIncluso || []), nuovaEsclusa.trim()]
+                          });
+                          setNuovaEsclusa('');
+                        }}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Aggiungi
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {['Tassa di soggiorno', 'Trasporto A/R in struttura', 'Spese personali extra', 'Certificato medico agonistico/sportivo'].map(preset => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            const current = eventForm.cosaNonIncluso || [];
+                            if (current.includes(preset)) return;
+                            setEventForm({ ...eventForm, cosaNonIncluso: [...current, preset] });
+                          }}
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-white hover:bg-rose-100 text-rose-800 border border-rose-200 cursor-pointer"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
                 {/* Locandina / Immagine di Copertina */}
                 <div className="space-y-3 sm:col-span-2 bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
@@ -658,7 +1101,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   {/* Input manuale URL */}
                   <div className="flex gap-2">
                     <input
-                      type="url"
+                      type="text"
                       placeholder="https://... o incolla link immagine"
                       className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                       value={eventForm.locandinaUrl || ''}
@@ -833,12 +1276,344 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                   )}
                 </div>
 
+                {/* ALTRE FOTO DELLE LOCANDINE (CAROSELLO LOCANDINE IN TESTA + ZOOM) */}
+                <div className="space-y-3 sm:col-span-2 bg-amber-50/40 border border-amber-200 rounded-2xl p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="text-zinc-900 text-xs font-bold uppercase flex items-center gap-1.5">
+                        <ImagePlus className="w-4 h-4 text-amber-600" />
+                        <span>Maggiori Foto delle Locandine / Flyer Aggiuntivi ({(eventForm.locandineExtra || []).length})</span>
+                      </label>
+                      <p className="text-[11px] text-zinc-600">
+                        Carica retro locandina, brochure hotel, locandine ospiti o tariffe: saranno sfogliabili e ingrandibili in cima alla pagina.
+                      </p>
+                    </div>
+
+                    <label className={`bg-zinc-900 hover:bg-black text-[#FFE600] px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer text-xs font-bold shadow-sm shrink-0 transition-all ${
+                      uploadingPosters ? 'opacity-50 pointer-events-none' : ''
+                    }`}>
+                      {uploadingPosters ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                      <span>{uploadingPosters ? 'Caricamento...' : 'Carica Altre Locandine'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []) as File[];
+                          if (files.length === 0) return;
+                          setUploadingPosters(true);
+                          const uploadedUrls: string[] = [];
+                          for (let i = 0; i < files.length; i++) {
+                            try {
+                              const url = await caricaFileSuStorage(files[i], `eventi/locandine_${Date.now()}_${i}_${files[i].name}`);
+                              if (url) uploadedUrls.push(url);
+                            } catch (err) {
+                              console.error("Errore upload locandina extra:", err);
+                            }
+                          }
+                          if (uploadedUrls.length > 0) {
+                            setEventForm(prev => ({
+                              ...prev,
+                              locandineExtra: [...(prev.locandineExtra || []), ...uploadedUrls]
+                            }));
+                            showToast(`${uploadedUrls.length} locandine aggiunte!`, "success");
+                          } else {
+                            showToast("Errore nel caricamento locandine.", "error");
+                          }
+                          setUploadingPosters(false);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Incolla link manuale locandina extra */}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Oppure incolla link immagine locandina extra (https://...)"
+                      className="flex-1 min-w-0 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs text-zinc-900"
+                      value={nuovaLocandinaExtraUrl}
+                      onChange={e => setNuovaLocandinaExtraUrl(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!nuovaLocandinaExtraUrl.trim()) return;
+                        setEventForm(prev => ({
+                          ...prev,
+                          locandineExtra: [...(prev.locandineExtra || []), nuovaLocandinaExtraUrl.trim()]
+                        }));
+                        setNuovaLocandinaExtraUrl('');
+                      }}
+                      className="px-3 py-2 bg-amber-400 hover:bg-amber-500 text-zinc-950 font-bold text-xs rounded-xl cursor-pointer shrink-0"
+                    >
+                      + Aggiungi Link
+                    </button>
+                  </div>
+
+                  {(eventForm.locandineExtra || []).length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 pt-1">
+                      {(eventForm.locandineExtra || []).map((imgUrl, idx) => (
+                        <div key={idx} className="relative aspect-[3/4] rounded-xl overflow-hidden border border-amber-300 bg-zinc-950 group shadow-sm">
+                          <img src={imgUrl} alt={`Locandina extra ${idx + 1}`} className="w-full h-full object-contain" />
+                          <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-1.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => {
+                                  const list = [...(eventForm.locandineExtra || [])];
+                                  [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+                                  setEventForm({ ...eventForm, locandineExtra: list });
+                                }}
+                                className="p-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                                title="Sposta prima"
+                              >
+                                <ChevronLeft className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEventForm({
+                                    ...eventForm,
+                                    locandineExtra: (eventForm.locandineExtra || []).filter((_, i) => i !== idx)
+                                  });
+                                }}
+                                className="p-1 rounded bg-red-600 hover:bg-red-700 text-white cursor-pointer"
+                                title="Elimina"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === (eventForm.locandineExtra?.length || 0) - 1}
+                                onClick={() => {
+                                  const list = [...(eventForm.locandineExtra || [])];
+                                  [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]];
+                                  setEventForm({ ...eventForm, locandineExtra: list });
+                                }}
+                                className="p-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                                title="Sposta dopo"
+                              >
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const oldMain = eventForm.locandinaUrl;
+                                const remaining = (eventForm.locandineExtra || []).filter((_, i) => i !== idx);
+                                if (oldMain) remaining.unshift(oldMain);
+                                setEventForm({
+                                  ...eventForm,
+                                  locandinaUrl: imgUrl,
+                                  locandineExtra: remaining
+                                });
+                                showToast("Impostata come locandina principale!", "success");
+                              }}
+                              className="w-full py-1 rounded bg-[#FFE600] text-zinc-950 font-bold text-[9px] uppercase cursor-pointer"
+                            >
+                              Usa come Copertina
+                            </button>
+                          </div>
+                          <span className="absolute bottom-1 left-1 bg-black/75 text-[9px] font-mono px-1.5 py-0.5 rounded text-amber-300">
+                            Flyer #{idx + 1}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* PROGRAMMA / GIORNATA TIPO & FAQ INTERATTIVE */}
+                <div className="sm:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* PROGRAMMA GIORNATA */}
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-3">
+                    <div>
+                      <label className="text-zinc-900 text-xs font-bold uppercase flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-amber-500" />
+                        <span>Programma / Giornata Tipo ({(eventForm.programmaGiornata || []).length})</span>
+                      </label>
+                      <p className="text-[11px] text-zinc-500">
+                        Es. 09:00 Allenamento Tecnico • 15:30 Tornei in Spiaggia / Aquafan.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {(eventForm.programmaGiornata || []).map((tappa, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={tappa.orario}
+                            onChange={e => {
+                              const next = [...(eventForm.programmaGiornata || [])];
+                              next[idx] = { ...next[idx], orario: e.target.value };
+                              setEventForm({ ...eventForm, programmaGiornata: next });
+                            }}
+                            placeholder="09:00"
+                            className="w-20 bg-white border border-zinc-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-zinc-900"
+                          />
+                          <input
+                            type="text"
+                            value={tappa.attivita}
+                            onChange={e => {
+                              const next = [...(eventForm.programmaGiornata || [])];
+                              next[idx] = { ...next[idx], attivita: e.target.value };
+                              setEventForm({ ...eventForm, programmaGiornata: next });
+                            }}
+                            placeholder="Attività..."
+                            className="flex-1 bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEventForm({
+                              ...eventForm,
+                              programmaGiornata: (eventForm.programmaGiornata || []).filter((_, i) => i !== idx)
+                            })}
+                            className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Ora (es. 09:00)"
+                        value={nuovaTappaOrario}
+                        onChange={e => setNuovaTappaOrario(e.target.value)}
+                        className="w-24 bg-white border border-zinc-300 rounded-lg px-2 py-1.5 text-xs font-mono text-zinc-900"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Attività (es. Allenamento tecnico)"
+                        value={nuovaTappaAttivita}
+                        onChange={e => setNuovaTappaAttivita(e.target.value)}
+                        className="flex-1 bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!nuovaTappaAttivita.trim()) return;
+                          setEventForm({
+                            ...eventForm,
+                            programmaGiornata: [
+                              ...(eventForm.programmaGiornata || []),
+                              { orario: nuovaTappaOrario.trim() || 'In giornata', attivita: nuovaTappaAttivita.trim() }
+                            ]
+                          });
+                          setNuovaTappaOrario('');
+                          setNuovaTappaAttivita('');
+                        }}
+                        className="px-3 py-1.5 bg-zinc-900 hover:bg-black text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* FAQ INTERATTIVE */}
+                  <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-3">
+                    <div>
+                      <label className="text-zinc-900 text-xs font-bold uppercase flex items-center gap-1.5">
+                        <HelpCircle className="w-4 h-4 text-amber-500" />
+                        <span>Domande Frequenti / FAQ ({(eventForm.faq || []).length})</span>
+                      </label>
+                      <p className="text-[11px] text-zinc-500">
+                        Appaiono come fisarmonica interattiva nella scheda evento.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {(eventForm.faq || []).map((f, idx) => (
+                        <div key={idx} className="bg-white border border-zinc-200 rounded-xl p-2 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={f.domanda}
+                              onChange={e => {
+                                const next = [...(eventForm.faq || [])];
+                                next[idx] = { ...next[idx], domanda: e.target.value };
+                                setEventForm({ ...eventForm, faq: next });
+                              }}
+                              placeholder="Domanda..."
+                              className="flex-1 bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs font-bold text-zinc-900"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEventForm({
+                                ...eventForm,
+                                faq: (eventForm.faq || []).filter((_, i) => i !== idx)
+                              })}
+                              className="p-1 text-rose-600 hover:bg-rose-100 rounded-lg cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={f.risposta}
+                            onChange={e => {
+                              const next = [...(eventForm.faq || [])];
+                              next[idx] = { ...next[idx], risposta: e.target.value };
+                              setEventForm({ ...eventForm, faq: next });
+                            }}
+                            placeholder="Risposta..."
+                            className="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs text-zinc-700"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <input
+                        type="text"
+                        placeholder="Domanda (es. Come funziona la promo 50€?)"
+                        value={nuovaFaqDomanda}
+                        onChange={e => setNuovaFaqDomanda(e.target.value)}
+                        className="w-full bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-900"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Risposta chiara per genitori/atleti..."
+                          value={nuovaFaqRisposta}
+                          onChange={e => setNuovaFaqRisposta(e.target.value)}
+                          className="flex-1 bg-white border border-zinc-300 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!nuovaFaqDomanda.trim() || !nuovaFaqRisposta.trim()) return;
+                            setEventForm({
+                              ...eventForm,
+                              faq: [
+                                ...(eventForm.faq || []),
+                                { domanda: nuovaFaqDomanda.trim(), risposta: nuovaFaqRisposta.trim() }
+                              ]
+                            });
+                            setNuovaFaqDomanda('');
+                            setNuovaFaqRisposta('');
+                          }}
+                          className="px-3 py-1.5 bg-zinc-900 hover:bg-black text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
+                        >
+                          + FAQ
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 {/* PDF Volantino / Modulo */}
                 <div className="space-y-1.5 sm:col-span-2">
                   <label className="text-zinc-600 text-xs font-semibold uppercase">Volantino / Modulo PDF (Opzionale)</label>
                   <div className="flex gap-2">
                     <input
-                      type="url"
+                      type="text"
                       placeholder="https://... o carica un PDF dal pulsante a destra"
                       className="flex-1 min-w-0 bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900 truncate"
                       value={eventForm.pdfModuloCartaceoUrl || ''}

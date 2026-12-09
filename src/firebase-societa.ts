@@ -2810,6 +2810,28 @@ export interface CampSpecific {
   quotaIscrizione: string;
   scontiTariffe: string;
   cosaCOffriamo: string[];
+  cosaNonIncluso?: string[];
+  numeroEdizione?: string;
+}
+
+export interface PromoEvento {
+  attiva: boolean;
+  titolo?: string;
+  descrizione?: string;
+  prezzoScontato?: string;
+  prezzoOriginale?: string;
+  scadenzaData?: string;      // YYYY-MM-DD (es. "2026-12-31")
+  etichettaScadenza?: string; // es. "Entro il 31/12/2026"
+}
+
+export interface ProgrammaTappaEvento {
+  orario: string;
+  attivita: string;
+}
+
+export interface FaqEvento {
+  domanda: string;
+  risposta: string;
 }
 
 export interface TorneoSpecific {
@@ -2834,17 +2856,25 @@ export interface EventoCampTorneo {
   dataPeriodo: string; // campo testo libero
   location: string;
   locationDettaglio?: string;
+  targetEta?: string;
+  orariInfo?: string;
+  noteInfo?: string;
   stato: 'ATTIVO' | 'NASCOSTO' | 'CONCLUSO';
   visibilitaIscrizioni: 'APERTE' | 'CHIUSE' | 'NASCOSTO';
   camp?: CampSpecific;
   torneo?: TorneoSpecific;
   archivio?: ArchivioSpecific;
+  promo?: PromoEvento;
+  cosaNonIncluso?: string[];
+  programmaGiornata?: ProgrammaTappaEvento[];
+  faq?: FaqEvento[];
   ordine: number;
   idModuloCollegato?: string;
   linkIscrizione?: string;
   pdfModuloCartaceoUrl?: string;
   pdfModuloCartaceoNome?: string;
   locandinaUrl?: string;
+  locandineExtra?: string[];
   locandinaFit?: 'contain' | 'cover';
   locandinaAltezza?: number;
   locandinaPositionY?: number;
@@ -2930,6 +2960,14 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
     (data.torneo || data.gironi || data.albo_oro) ? 'TORNEO' : 'GENERICO'
   );
 
+  const cosaNonInclusoList = Array.isArray(data.cosaNonIncluso)
+    ? data.cosaNonIncluso
+    : (Array.isArray(data.camp?.cosaNonIncluso) ? data.camp.cosaNonIncluso : []);
+
+  const locandineExtraList = Array.isArray(data.locandineExtra)
+    ? data.locandineExtra.filter((u: any) => typeof u === 'string' && u.trim().length > 0)
+    : [];
+
   const mapped: EventoCampTorneo = {
     id,
     tipo,
@@ -2939,6 +2977,9 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
     dataPeriodo: data.dataPeriodo || data.periodo || data.data_ora || "",
     location: data.location || data.luogo || "",
     locationDettaglio: data.locationDettaglio || "",
+    targetEta: data.targetEta || "",
+    orariInfo: data.orariInfo || "",
+    noteInfo: data.noteInfo || "",
     stato: data.stato || (
       (data.status === 'STORICO' || data.stato === 'concluso') ? 'CONCLUSO' :
       (data.status === 'NASCOSTO' || data.stato === 'NASCOSTO') ? 'NASCOSTO' : 'ATTIVO'
@@ -2952,12 +2993,25 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
     linkIscrizione: data.linkIscrizione || data.goleeUrl || data.link_iscrizione || "",
     pdfModuloCartaceoUrl: data.pdfModuloCartaceoUrl || "",
     pdfModuloCartaceoNome: data.pdfModuloCartaceoNome || "",
-    locandinaUrl: data.locandinaUrl || data.copertinaUrl || data.fotoCopertina || data.foto_url || data.archivio?.foto?.[0] || "",
+    locandinaUrl: data.locandinaUrl || data.copertinaUrl || data.fotoCopertina || data.foto_url || locandineExtraList[0] || data.archivio?.foto?.[0] || "",
+    locandineExtra: locandineExtraList,
     locandinaFit: data.locandinaFit || 'contain',
     locandinaAltezza: typeof data.locandinaAltezza === 'number' ? data.locandinaAltezza : 480,
     locandinaPositionY: typeof data.locandinaPositionY === 'number' ? data.locandinaPositionY : 50,
     locandinaPositionX: typeof data.locandinaPositionX === 'number' ? data.locandinaPositionX : 50,
     fotoGallery: Array.isArray(data.fotoGallery) ? data.fotoGallery : (Array.isArray(data.archivio?.foto) ? data.archivio.foto : []),
+    cosaNonIncluso: cosaNonInclusoList,
+    programmaGiornata: Array.isArray(data.programmaGiornata) ? data.programmaGiornata : [],
+    faq: Array.isArray(data.faq) ? data.faq : [],
+    promo: data.promo ? {
+      attiva: Boolean(data.promo.attiva),
+      titolo: data.promo.titolo || '',
+      descrizione: data.promo.descrizione || '',
+      prezzoScontato: data.promo.prezzoScontato || '',
+      prezzoOriginale: data.promo.prezzoOriginale || '',
+      scadenzaData: data.promo.scadenzaData || '',
+      etichettaScadenza: data.promo.etichettaScadenza || ''
+    } : undefined,
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null
   };
@@ -2968,7 +3022,9 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
       staffDettaglio: data.camp?.staffDettaglio || data.staffDettaglio || "",
       quotaIscrizione: data.camp?.quotaIscrizione || data.quotaIscrizione || data.quota || "",
       scontiTariffe: data.camp?.scontiTariffe || data.scontiTariffe || "",
-      cosaCOffriamo: Array.isArray(data.camp?.cosaCOffriamo) ? data.camp.cosaCOffriamo : (Array.isArray(data.cosaCOffriamo) ? data.cosaCOffriamo : [])
+      cosaCOffriamo: Array.isArray(data.camp?.cosaCOffriamo) ? data.camp.cosaCOffriamo : (Array.isArray(data.cosaCOffriamo) ? data.cosaCOffriamo : []),
+      cosaNonIncluso: cosaNonInclusoList,
+      numeroEdizione: data.camp?.numeroEdizione || ""
     };
   } else if (tipo === 'TORNEO') {
     mapped.torneo = {

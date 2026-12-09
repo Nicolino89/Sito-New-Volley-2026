@@ -32,8 +32,10 @@ import {
   FileText,
   MessageSquare,
   CheckCircle2,
-  Eye
+  Eye,
+  Tag
 } from 'lucide-react';
+import { getAllPosterImages, getPromoStatus, isValidImageSrc } from '../utils/promoUtils';
 
 // Storico Photo Carousel Component
 export const StoricoCarousel: React.FC<{ foto: string[] }> = ({ foto }) => {
@@ -152,9 +154,12 @@ export const StoricoCarousel: React.FC<{ foto: string[] }> = ({ foto }) => {
 export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ evento }) => {
   const isCamp = evento.tipo === 'CAMP';
   const isTorneo = evento.tipo === 'TORNEO';
-  
-  const coverImage = evento.locandinaUrl || (Array.isArray(evento.fotoGallery) && evento.fotoGallery[0]) || (Array.isArray(evento.archivio?.foto) && evento.archivio.foto[0]);
-  const hasValidPhoto = Boolean(coverImage && typeof coverImage === 'string' && coverImage.trim().startsWith('http'));
+  const [imgError, setImgError] = useState(false);
+
+  const posterImages = getAllPosterImages(evento);
+  const coverImage = posterImages[0] || (Array.isArray(evento.fotoGallery) && evento.fotoGallery[0]) || (Array.isArray(evento.archivio?.foto) && evento.archivio.foto[0]) || '';
+  const hasValidPhoto = !imgError && isValidImageSrc(coverImage);
+  const promoStatus = getPromoStatus(evento.promo);
 
   const badgeTheme = isCamp 
     ? 'bg-[#FFE600] text-zinc-950 font-black' 
@@ -176,11 +181,7 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
 
   const features = evento.camp?.cosaCOffriamo && evento.camp.cosaCOffriamo.length > 0
     ? evento.camp.cosaCOffriamo
-    : [
-        'Staff Federale Qualificato FIPAV',
-        'Assicurazione Inclusa',
-        'Impianto Ufficiale Forlì'
-      ];
+    : [];
 
   return (
     <Link
@@ -188,18 +189,34 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
       className={`group bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-md hover:shadow-2xl transition-all duration-300 flex flex-col lg:flex-row items-stretch cursor-pointer ${hoverBorder}`}
     >
       {/* Visual / Poster Container (42% width on lg) */}
-      <div className="relative w-full lg:w-[42%] min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] bg-zinc-950 overflow-hidden flex flex-col justify-between shrink-0">
+      <div className="relative w-full lg:w-[42%] min-h-[320px] sm:min-h-[360px] lg:min-h-[400px] bg-zinc-950 overflow-hidden flex flex-col justify-between shrink-0">
         {hasValidPhoto ? (
-          <img
-            src={coverImage}
-            alt={evento.titolo}
-            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-            style={{
-              objectPosition: `${evento.locandinaPositionX ?? 50}% ${evento.locandinaPositionY ?? 50}%`
-            }}
-          />
+          <>
+            {/* Sfondo sfumato d'atmosfera quando in modalità contain */}
+            {(evento.locandinaFit || 'contain') !== 'cover' && (
+              <img
+                src={coverImage}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-110 pointer-events-none"
+              />
+            )}
+            <img
+              src={coverImage}
+              alt={evento.titolo}
+              onError={() => setImgError(true)}
+              className={`relative z-[1] w-full h-full flex-1 transition-transform duration-700 ease-out ${
+                evento.locandinaFit === 'cover'
+                  ? 'object-cover group-hover:scale-105'
+                  : 'object-contain py-3 px-2 group-hover:scale-[1.03]'
+              }`}
+              style={{
+                objectPosition: `${evento.locandinaPositionX ?? 50}% ${evento.locandinaPositionY ?? 50}%`
+              }}
+            />
+          </>
         ) : (
-          /* High-impact branded Volleyball & Panther Texture Fallback (niente più rettangoli neri!) */
+          /* High-impact branded Volleyball & Panther Texture Fallback */
           <div className="absolute inset-0 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black flex flex-col items-center justify-center p-6 text-center select-none">
             <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-[#FFE600]/15 blur-3xl pointer-events-none" />
             <div className="w-20 h-20 rounded-2xl bg-zinc-900/90 border border-zinc-700/80 flex items-center justify-center text-4xl shadow-inner mb-3 transform group-hover:scale-110 transition-transform">
@@ -214,28 +231,37 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
           </div>
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/40 lg:bg-gradient-to-r lg:from-transparent lg:to-black/60 pointer-events-none" />
+        {/* Subtle Top/Bottom edge readability gradient */}
+        <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/70 to-transparent pointer-events-none z-[2]" />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent pointer-events-none z-[2]" />
 
         {/* Top Badges */}
-        <div className="relative z-10 p-4 sm:p-5 flex flex-wrap items-center gap-2">
-          <span className={`text-xs font-black tracking-wider uppercase px-3 py-1.5 rounded-lg font-mono shadow-md ${badgeTheme}`}>
-            {isCamp ? '☀️ SUMMER CAMP' : isTorneo ? '🏆 TORNEO NVA CUP' : '📅 EVENTO SPECIALE'}
-          </span>
-          {(evento.camp?.numeroEdizione || evento.sottotitolo) && (
-            <span className="bg-black/75 backdrop-blur-md text-white text-xs font-mono font-bold px-3 py-1.5 rounded-lg border border-white/20 shadow-sm">
-              {evento.camp?.numeroEdizione ? `${evento.camp.numeroEdizione}ª Edizione` : evento.sottotitolo}
+        <div className="absolute top-0 inset-x-0 z-10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`text-xs font-black tracking-wider uppercase px-3 py-1.5 rounded-lg font-mono shadow-md ${badgeTheme}`}>
+              {isCamp ? '☀️ SUMMER CAMP' : isTorneo ? '🏆 TORNEO NVA CUP' : '📅 EVENTO SPECIALE'}
+            </span>
+            {(evento.camp?.numeroEdizione || evento.sottotitolo) && (
+              <span className="bg-black/75 backdrop-blur-md text-white text-xs font-mono font-bold px-3 py-1.5 rounded-lg border border-white/20 shadow-sm">
+                {evento.camp?.numeroEdizione ? `${evento.camp.numeroEdizione}ª Edizione` : evento.sottotitolo}
+              </span>
+            )}
+          </div>
+          {posterImages.length > 1 && (
+            <span className="bg-black/80 backdrop-blur-md text-[#FFE600] text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg border border-[#FFE600]/30 shadow flex items-center gap-1">
+              <Camera className="w-3 h-3" /> {posterImages.length} locandine
             </span>
           )}
         </div>
 
         {/* Bottom overlay info on photo */}
-        <div className="relative z-10 p-4 sm:p-5 flex items-end justify-between gap-3">
-          <div className="bg-black/75 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-white/15 text-white flex items-center gap-2 text-xs font-mono">
+        <div className="absolute bottom-0 inset-x-0 z-10 p-4 sm:p-5 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+          <div className="bg-black/80 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-white/15 text-white flex items-center gap-2 text-xs font-mono shadow">
             <Calendar className="w-4 h-4 text-[#FFE600] shrink-0" />
             <span className="font-bold truncate max-w-[200px]">{evento.dataPeriodo}</span>
           </div>
           {quota && (
-            <span className="bg-[#FFE600] text-zinc-950 font-black font-barlow text-sm sm:text-base px-3.5 py-1 rounded-xl shadow-lg">
+            <span className="bg-[#FFE600] text-zinc-950 font-black font-barlow text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-lg max-w-[210px] truncate">
               {quota}
             </span>
           )}
@@ -243,26 +269,61 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
       </div>
 
       {/* Content Container (58% width on lg) */}
-      <div className="w-full lg:w-[58%] p-6 sm:p-8 lg:p-10 flex flex-col justify-between space-y-6">
+      <div className="w-full lg:w-[58%] p-6 sm:p-8 lg:p-10 flex flex-col justify-between space-y-5">
         <div className="space-y-4">
           {/* Header row: Status badge + Quick location */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>
-                {evento.visibilitaIscrizioni === 'APERTE' 
-                  ? 'ISCRIZIONI APERTE' 
-                  : evento.visibilitaIscrizioni === 'CHIUSE' 
-                    ? 'ISCRIZIONI CHIUSE' 
-                    : 'INFO IN SEGRETERIA'}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>
+                  {evento.visibilitaIscrizioni === 'APERTE' 
+                    ? 'ISCRIZIONI APERTE' 
+                    : evento.visibilitaIscrizioni === 'CHIUSE' 
+                      ? 'ISCRIZIONI CHIUSE' 
+                      : 'INFO IN SEGRETERIA'}
+                </span>
               </span>
-            </span>
+              {evento.targetEta && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+                  <Users className="w-3 h-3 text-amber-500" />
+                  <span>{evento.targetEta}</span>
+                </span>
+              )}
+            </div>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-inter">
               <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
               <strong className="text-slate-800 font-semibold">{evento.location}</strong>
             </div>
           </div>
+
+          {/* Banner Promozione a Tempo (se attiva e valida) */}
+          {promoStatus.isValidNow && evento.promo && (
+            <div className="bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-100/80 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#FFE600] text-zinc-950 flex items-center justify-center shrink-0 shadow-xs">
+                  <Tag className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black font-barlow uppercase tracking-wider text-zinc-950 truncate">
+                    {evento.promo.titolo || 'PROMO A TEMPO'}
+                    {evento.promo.prezzoScontato ? ` • ${evento.promo.prezzoScontato}` : ''}
+                  </p>
+                  {promoStatus.deadlineLabel && (
+                    <p className="text-[11px] font-medium text-amber-900 truncate">
+                      {promoStatus.deadlineLabel}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {evento.promo.scadenzaData && (
+                <span className="bg-zinc-950 text-[#FFE600] text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg shrink-0">
+                  ⏳ Scade tra {promoStatus.daysLeft > 0 ? `${promoStatus.daysLeft}g ${promoStatus.hoursLeft}h` : promoStatus.countdownText}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Big Title & Subtitle */}
           <div>
@@ -284,15 +345,15 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
           {/* Feature Pills */}
           {features && features.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
-              {features.slice(0, 3).map((item, idx) => (
+              {features.slice(0, 4).map((item, idx) => (
                 <span key={idx} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 bg-slate-100 px-3 py-1 rounded-lg border border-slate-200/70">
                   <CheckCircle2 className="w-3.5 h-3.5 text-amber-500" />
                   <span>{item}</span>
                 </span>
               ))}
-              {features.length > 3 && (
+              {features.length > 4 && (
                 <span className="text-[11px] font-mono text-slate-500 self-center">
-                  +{features.length - 3} altri vantaggi
+                  +{features.length - 4} altri vantaggi
                 </span>
               )}
             </div>
@@ -301,16 +362,17 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
 
         {/* Action Bottom Bar */}
         <div className="pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 mt-auto">
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-            {evento.linkIscrizione?.toLowerCase().includes('golee') ? (
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 flex-wrap">
+            {evento.linkIscrizione?.toLowerCase().includes('golee') && (
               <span className="bg-amber-100 text-amber-900 font-bold px-2.5 py-1 rounded-md text-[10.5px]">
                 Iscrizione Golee Disponibile
               </span>
-            ) : evento.pdfModuloCartaceoUrl ? (
+            )}
+            {evento.pdfModuloCartaceoUrl && (
               <span className="bg-slate-100 text-slate-700 font-bold px-2.5 py-1 rounded-md text-[10.5px] flex items-center gap-1">
                 <FileText className="w-3.5 h-3.5" /> Volantino PDF
               </span>
-            ) : null}
+            )}
           </div>
 
           <div className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-zinc-950 group-hover:bg-[#FFE600] text-[#FFE600] group-hover:text-zinc-950 font-black font-barlow text-xs sm:text-sm uppercase tracking-wider transition-all duration-300 shadow-md group-hover:shadow-lg">
