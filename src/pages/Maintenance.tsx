@@ -146,9 +146,9 @@ export const Maintenance: React.FC<MaintenanceProps> = ({
 
       {/* FOOTER */}
       <footer className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500 border-t border-zinc-900">
-        <p>© {new Date().getFullYear()} New Volley Academy S.S.D. a R.L. • Tutti i diritti riservati.</p>
+        <p>© {new Date().getFullYear()} A.S.D. New Volley Academy Forlì • C.F. / P.IVA 04443070406 • Tutti i diritti riservati.</p>
         <div className="flex items-center gap-4 text-zinc-400">
-          <span className="text-[11px] font-mono">FORLÌ PALLAVOLO DAL 2018</span>
+          <span className="text-[11px] font-mono">FORLÌ PALLAVOLO DAL 2019</span>
         </div>
       </footer>
 

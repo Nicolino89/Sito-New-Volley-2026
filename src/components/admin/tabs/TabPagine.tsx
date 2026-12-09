@@ -931,7 +931,7 @@ export default function TabPagine({
                     type="number"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 font-mono focus:outline-none focus:border-amber-500"
                     value={societaInfo.anno_fondazione}
-                    onChange={e => setSocietaInfo({ ...societaInfo, anno_fondazione: parseInt(e.target.value, 10) || 2018 })}
+                    onChange={e => setSocietaInfo({ ...societaInfo, anno_fondazione: parseInt(e.target.value, 10) || 2019 })}
                   />
                 </div>
                 <div className="space-y-1">

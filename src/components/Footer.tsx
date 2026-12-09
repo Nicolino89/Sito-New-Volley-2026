@@ -24,17 +24,24 @@ export const Footer: React.FC<FooterProps> = ({
   onSettingsTextChange,
   onToggleAdmin
 }) => {
-  const defaultDesc = "Società sportiva dilettantistica di pallavolo a Forlì. Promuoviamo i valori dello sport e la crescita dei giovani atleti, dal minivolley e settore giovanile fino ai campionati regionali di Serie D.";
+  const defaultDesc = "Associazione sportiva dilettantistica di pallavolo a Forlì. Promuoviamo i valori dello sport e la crescita dei giovani atleti, dal minivolley e settore giovanile fino ai campionati regionali di Serie D.";
 
   const activeDesc = isAdminMode
     ? (societaSettings?.footerDescriptionDraft || societaSettings?.footerDescription || defaultDesc)
     : (societaSettings?.footerDescription || defaultDesc);
 
-  const pIvaText = societaInfo?.partita_iva && societaInfo.partita_iva !== '01234567890' ? ` P.IVA ${societaInfo.partita_iva}.` : '';
-  const defaultCopyright = `© ${new Date().getFullYear()} New Volley Academy S.S.D. a R.L. Tutti i diritti riservati.${pIvaText}`;
-  const activeCopyright = isAdminMode
+  const rawPIva = (societaInfo?.partita_iva || '').trim();
+  const realPIva = (!rawPIva || rawPIva === '01234567890' || rawPIva === 'IT09876543210') ? '04443070406' : rawPIva;
+  const sanitizeCopyright = (val: string) =>
+    val
+      .replace(/New Volley Academy S\.S\.D\. a R\.L\./g, 'A.S.D. New Volley Academy Forlì')
+      .replace(/IT09876543210|01234567890/g, realPIva);
+
+  const defaultCopyright = `© ${new Date().getFullYear()} A.S.D. New Volley Academy Forlì. Tutti i diritti riservati. C.F. / P.IVA ${realPIva}.`;
+  const rawActiveCopyright = isAdminMode
     ? (societaSettings.footerCopyrightDraft || societaSettings.footerCopyright || defaultCopyright)
     : (societaSettings.footerCopyright || defaultCopyright);
+  const activeCopyright = sanitizeCopyright(rawActiveCopyright);
 
   const activeCredits = isAdminMode
     ? (societaSettings.footerCreditsDraft || societaSettings.footerCredits || "Sviluppato con React, Vite & Tailwind CSS.")

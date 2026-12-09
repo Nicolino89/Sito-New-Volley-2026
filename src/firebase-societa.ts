@@ -891,10 +891,10 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
 const DEFAULT_SOCIETA_INFO: SocietaInfo = {
   id: 'generale',
-  nome: "New Volley Academy Forlì",
-  anno_fondazione: 2018,
-  sede_legale: "Via dell'Appennino 140, 47121 Forlì (FC)",
-  partita_iva: "IT09876543210",
+  nome: "A.S.D. New Volley Academy Forlì",
+  anno_fondazione: 2019,
+  sede_legale: "Via Pola 10, 47122 Forlì (FC)",
+  partita_iva: "04443070406",
   contatti: {
     email: "info@newvolleyacademy.it",
     telefono: "+39 351 321 0332",
@@ -1504,7 +1504,24 @@ export async function getSocietaInfo(): Promise<SocietaInfo> {
           data.organigramma.staff_tecnico = [];
         }
       }
-      return { id: docSnap.id, ...data } as SocietaInfo;
+      const pIvaClean = (data.partita_iva || '').trim();
+      const normalizedPIva = (!pIvaClean || pIvaClean === 'IT09876543210' || pIvaClean === '01234567890')
+        ? DEFAULT_SOCIETA_INFO.partita_iva
+        : pIvaClean;
+      const normalizedAnno = (!data.anno_fondazione || Number(data.anno_fondazione) === 2018)
+        ? 2019
+        : data.anno_fondazione;
+      const normalizedSede = (!data.sede_legale || data.sede_legale.toLowerCase().includes('appennino'))
+        ? DEFAULT_SOCIETA_INFO.sede_legale
+        : data.sede_legale;
+      return {
+        ...data,
+        id: docSnap.id,
+        nome: (!data.nome || data.nome === 'New Volley Academy Forlì') ? DEFAULT_SOCIETA_INFO.nome : data.nome,
+        partita_iva: normalizedPIva,
+        anno_fondazione: normalizedAnno,
+        sede_legale: normalizedSede
+      } as SocietaInfo;
     } else {
       // Inizializza con quelli di default se vuoto
       await setDoc(docRef, DEFAULT_SOCIETA_INFO);
@@ -1541,10 +1558,13 @@ export async function getConfigHome(version: 'live' | 'draft' = 'live'): Promise
     heroBtn1Text: 'SCOPRI LE SQUADRE',
     heroBtn2Text: 'CAMP ESTIVO 2026',
     storyTitle: 'La Nostra Storia',
-    storyDescription: "La New Volley Academy Forlì è nata nel 2018 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone.",
+    storyDescription: "La New Volley Academy Forlì è nata nel 2019 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone.",
     storyFotoUrl: 'https://images.unsplash.com/photo-1592656094267-764a45157575?w=600&q=80',
     heroBgPositionY: '50'
   };
+  const sanitizeStoryDesc = (desc?: string) =>
+    desc ? desc.replace(/nata nel 2018\b/gi, 'nata nel 2019') : default_config.storyDescription;
+
   if (isDemoMode) {
     const key = version === 'live' ? 'config_home_live' : 'config_home_draft';
     let data = getLocalData<ConfigHome>(key, null as any);
@@ -1557,7 +1577,7 @@ export async function getConfigHome(version: 'live' | 'draft' = 'live'): Promise
     }
     if (!data.heroBgUrl) data.heroBgUrl = data.hero_foto_url;
     if (data.heroBgPositionY === undefined) data.heroBgPositionY = '50';
-    return { ...default_config, ...data };
+    return { ...default_config, ...data, storyDescription: sanitizeStoryDesc(data.storyDescription) };
   }
   try {
     // 1. Prova prima con content/homepage
@@ -1577,7 +1597,7 @@ export async function getConfigHome(version: 'live' | 'draft' = 'live'): Promise
         heroBtn1Text: rawData.heroBtn1Text !== undefined ? rawData.heroBtn1Text : default_config.heroBtn1Text,
         heroBtn2Text: rawData.heroBtn2Text !== undefined ? rawData.heroBtn2Text : default_config.heroBtn2Text,
         storyTitle: rawData.storyTitle !== undefined ? rawData.storyTitle : default_config.storyTitle,
-        storyDescription: rawData.storyDescription !== undefined ? rawData.storyDescription : default_config.storyDescription,
+        storyDescription: rawData.storyDescription !== undefined ? sanitizeStoryDesc(rawData.storyDescription) : default_config.storyDescription,
         storyFotoUrl: rawData.storyFotoUrl !== undefined ? rawData.storyFotoUrl : default_config.storyFotoUrl,
         heroBgPositionY: rawData.heroBgPositionY !== undefined ? rawData.heroBgPositionY : default_config.heroBgPositionY,
       };
@@ -1599,7 +1619,7 @@ export async function getConfigHome(version: 'live' | 'draft' = 'live'): Promise
         heroBtn1Text: rawData.heroBtn1Text !== undefined ? rawData.heroBtn1Text : default_config.heroBtn1Text,
         heroBtn2Text: rawData.heroBtn2Text !== undefined ? rawData.heroBtn2Text : default_config.heroBtn2Text,
         storyTitle: rawData.storyTitle !== undefined ? rawData.storyTitle : default_config.storyTitle,
-        storyDescription: rawData.storyDescription !== undefined ? rawData.storyDescription : default_config.storyDescription,
+        storyDescription: rawData.storyDescription !== undefined ? sanitizeStoryDesc(rawData.storyDescription) : default_config.storyDescription,
         storyFotoUrl: rawData.storyFotoUrl !== undefined ? rawData.storyFotoUrl : default_config.storyFotoUrl,
         heroBgPositionY: rawData.heroBgPositionY !== undefined ? rawData.heroBgPositionY : default_config.heroBgPositionY,
       };
@@ -1767,7 +1787,18 @@ export async function getSocietaSettings(): Promise<SocietaSettings> {
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const data = docSnap.data() as SocietaSettings;
-      return { ...data, isMaintenanceMode: false };
+      const cleanFooter = (val?: string) => {
+        if (!val || typeof val !== 'string') return val;
+        return val
+          .replace(/New Volley Academy S\.S\.D\. a R\.L\./g, 'A.S.D. New Volley Academy Forlì')
+          .replace(/IT09876543210|01234567890/g, '04443070406');
+      };
+      return {
+        ...data,
+        ...(data.footerCopyright ? { footerCopyright: cleanFooter(data.footerCopyright) } : {}),
+        ...(data.footerCopyrightDraft ? { footerCopyrightDraft: cleanFooter(data.footerCopyrightDraft) } : {}),
+        isMaintenanceMode: false
+      };
     }
     return { isMaintenanceMode: false };
   } catch (error) {
@@ -3931,12 +3962,12 @@ export interface SocietaConfig {
 }
 
 export const DEFAULT_SOCIETA_CONFIG: SocietaConfig = {
-  nomeSocieta: "New Volley Academy Forlì",
-  annoFondazione: "2018",
-  coloriSociali: "Giallo-Blu",
+  nomeSocieta: "A.S.D. New Volley Academy Forlì",
+  annoFondazione: "2019",
+  coloriSociali: "Giallo-Nero",
   codiceFipav: "080390199",
   descrizione: "La New Volley Academy è la scuola di pallavolo di riferimento per la crescita dei giovani atleti ed atlete, basata su valori sportivi, dedizione e passione.",
-  sedeLegale: "Via dell'Appennino 140, 47121 Forlì (FC)",
+  sedeLegale: "Via Pola 10, 47122 Forlì (FC)",
   email: "info@newvolleyacademy.it",
   telefono: "+39 351 321 0332",
   pec: "newvolleyacademyforli@legalmail.it",
@@ -3958,7 +3989,7 @@ export const DEFAULT_SOCIETA_CONFIG: SocietaConfig = {
   organigramma: [],
   storia: {
     titolo: "La Nostra Passione, I Nostri Valori",
-    descrizione: "La New Volley Academy Forlì è nata nel 2018 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone."
+    descrizione: "La New Volley Academy Forlì è nata nel 2019 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone."
   }
 };
 
@@ -3980,13 +4011,24 @@ export async function getSocietaConfig(): Promise<SocietaConfig> {
       );
       const cleanStaff = isOnlyMockStaff ? [] : rawStaff;
 
+      const rawStoria = data.storia || DEFAULT_SOCIETA_CONFIG.storia;
+      const cleanStoria = rawStoria?.descrizione
+        ? { ...rawStoria, descrizione: rawStoria.descrizione.replace(/nata nel 2018\b/gi, 'nata nel 2019') }
+        : rawStoria;
+
       const merged: SocietaConfig = {
-        nomeSocieta: data.nomeSocieta || DEFAULT_SOCIETA_CONFIG.nomeSocieta,
-        annoFondazione: data.annoFondazione || DEFAULT_SOCIETA_CONFIG.annoFondazione,
+        nomeSocieta: (!data.nomeSocieta || data.nomeSocieta === 'New Volley Academy Forlì')
+          ? DEFAULT_SOCIETA_CONFIG.nomeSocieta
+          : data.nomeSocieta,
+        annoFondazione: (!data.annoFondazione || String(data.annoFondazione).trim() === '2018')
+          ? '2019'
+          : data.annoFondazione,
         coloriSociali: data.coloriSociali || DEFAULT_SOCIETA_CONFIG.coloriSociali,
         codiceFipav: data.codiceFipav || DEFAULT_SOCIETA_CONFIG.codiceFipav,
         descrizione: data.descrizione || DEFAULT_SOCIETA_CONFIG.descrizione,
-        sedeLegale: data.sedeLegale || DEFAULT_SOCIETA_CONFIG.sedeLegale,
+        sedeLegale: (!data.sedeLegale || data.sedeLegale.toLowerCase().includes('appennino'))
+          ? DEFAULT_SOCIETA_CONFIG.sedeLegale
+          : data.sedeLegale,
         email: data.email || DEFAULT_SOCIETA_CONFIG.email,
         telefono: data.telefono || DEFAULT_SOCIETA_CONFIG.telefono,
         pec: data.pec || DEFAULT_SOCIETA_CONFIG.pec,
@@ -3995,7 +4037,7 @@ export async function getSocietaConfig(): Promise<SocietaConfig> {
         staffTecnico: cleanStaff,
         palestre: data.palestre || DEFAULT_SOCIETA_CONFIG.palestre,
         organigramma: data.organigramma || DEFAULT_SOCIETA_CONFIG.organigramma,
-        storia: data.storia || DEFAULT_SOCIETA_CONFIG.storia,
+        storia: cleanStoria,
       };
       return merged;
     } else {

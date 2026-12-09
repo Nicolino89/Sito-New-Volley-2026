@@ -303,7 +303,7 @@ export default function Societa({ societaInfo, societaConfig }: SocietaProps) {
     return [];
   })();
 
-  const annoFondazione = societaConfig?.annoFondazione || societaInfo?.anno_fondazione || "2018";
+  const annoFondazione = societaConfig?.annoFondazione || societaInfo?.anno_fondazione || "2019";
 
   return (
     <div className="w-full" id="societa-tab">

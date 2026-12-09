@@ -15,7 +15,7 @@ const Privacy: React.FC = () => {
       icon: <Shield className="w-5 h-5 text-slate-700" />,
       content: (
         <p className="font-inter text-slate-600 leading-relaxed text-sm">
-          <strong>New Volley Academy S.S.D. a R.L.</strong>, con sede legale in Forlì (FC). Per esercitare i tuoi diritti o per qualsiasi informazione relativa al trattamento dei tuoi dati personali, puoi scrivere all'indirizzo email ufficiale della società.
+          <strong>A.S.D. New Volley Academy Forlì</strong>, con sede legale in Via Pola 10, 47122 Forlì (FC) (C.F. / P.IVA 04443070406). Per esercitare i tuoi diritti o per qualsiasi informazione relativa al trattamento dei tuoi dati personali, puoi scrivere all'indirizzo email ufficiale della società.
         </p>
       )
     },

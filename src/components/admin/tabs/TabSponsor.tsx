@@ -579,8 +579,8 @@ export default function TabSponsor({ showToast, caricaFileSuStorage }: TabSponso
           <div className="hidden print:block pb-6 border-b-2 border-slate-900 mb-4">
             <div className="flex justify-between items-start">
               <div>
-                <h1 className="text-2xl font-black uppercase tracking-wide text-slate-950 font-sport">New Volley Academy Forlì</h1>
-                <p className="text-xs text-slate-600 font-mono">S.S.D. a R.L. - Cod. FIPAV 08-042 - www.newvolleyacademy.it</p>
+                <h1 className="text-2xl font-black uppercase tracking-wide text-slate-950 font-sport">A.S.D. New Volley Academy Forlì</h1>
+                <p className="text-xs text-slate-600 font-mono">C.F. / P.IVA 04443070406 - www.newvolleyacademy.it</p>
                 <p className="text-sm font-bold text-amber-600 mt-2">REPORT RENDICONTAZIONE PARTNER COMMERCIALI & VISIBILITÀ WEB</p>
               </div>
               <div className="text-right text-xs text-slate-500 font-mono">

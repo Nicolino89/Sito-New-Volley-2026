@@ -704,8 +704,8 @@ export default function Home({
         navbarSubtitle: currentSettings.navbarSubtitleDraft || currentSettings.navbarSubtitle || "FORLÌ • VOLLEY CLUB UFFICIALE",
         showSubtitle: currentSettings.showSubtitleDraft !== false,
         tickerAnnouncements: currentSettings.tickerAnnouncementsDraft || currentSettings.tickerAnnouncements || [],
-        footerDescription: currentSettings.footerDescriptionDraft || currentSettings.footerDescription || "Società sportiva dilettantistica di pallavolo a Forlì. Promuoviamo i valori dello sport e la crescita dei giovani atleti, dal minivolley e settore giovanile fino ai campionati regionali di Serie D.",
-        footerCopyright: currentSettings.footerCopyrightDraft || currentSettings.footerCopyright || `© ${new Date().getFullYear()} New Volley Academy S.S.D. a R.L. Tutti i diritti riservati. P.IVA ${societaInfo?.partita_iva || '01234567890'}.`,
+        footerDescription: currentSettings.footerDescriptionDraft || currentSettings.footerDescription || "Associazione sportiva dilettantistica di pallavolo a Forlì. Promuoviamo i valori dello sport e la crescita dei giovani atleti, dal minivolley e settore giovanile fino ai campionati regionali di Serie D.",
+        footerCopyright: currentSettings.footerCopyrightDraft || currentSettings.footerCopyright || `© ${new Date().getFullYear()} A.S.D. New Volley Academy Forlì. Tutti i diritti riservati. C.F. / P.IVA ${(societaInfo?.partita_iva && societaInfo.partita_iva !== '01234567890' && societaInfo.partita_iva !== 'IT09876543210') ? societaInfo.partita_iva : '04443070406'}.`,
         footerCredits: currentSettings.footerCreditsDraft || currentSettings.footerCredits || "Sviluppato con React, Vite & Tailwind CSS.",
         isMaintenanceMode: false
       };
@@ -1524,7 +1524,7 @@ export default function Home({
                 </span>
               </h3>
               <p className="font-inter font-normal text-sm leading-relaxed text-slate-600">
-                {configHome?.storyDescription || `La New Volley Academy Forlì è nata nel 2018 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone.`}
+                {(configHome?.storyDescription ? configHome.storyDescription.replace(/nata nel 2018\b/gi, 'nata nel 2019') : null) || `La New Volley Academy Forlì è nata nel 2019 per creare un polo pallavolistico d'eccellenza sul territorio romagnolo. Offriamo percorsi agonistici federali e corsi S3 giovanili per formare non solo grandi atleti, ma solide persone.`}
               </p>
               {configHome?.storyFotoUrl && (
                 <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 shadow-sm mt-3 relative">
@@ -1541,7 +1541,7 @@ export default function Home({
               <div className="text-xs text-zinc-500 space-y-2 font-inter font-medium uppercase tracking-wider pt-3 border-t border-slate-100">
                 <div className="flex justify-between">
                   <span>Fondazione:</span>
-                  <span className="font-bold text-slate-900">{societaInfo?.anno_fondazione || '2018'}</span>
+                  <span className="font-bold text-slate-900">{societaInfo?.anno_fondazione || '2019'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Colori:</span>
@@ -2075,7 +2075,7 @@ export default function Home({
                       value={configHome?.storyDescription || ''}
                       onChange={(e) => handleConfigHomeLiveUpdate('storyDescription', e.target.value)}
                       className="w-full bg-zinc-950 border border-zinc-800 focus:border-brand-yellow text-xs rounded p-2 focus:outline-none text-white font-sans leading-relaxed"
-                      placeholder="La New Volley Academy Forlì è nata nel 2018..."
+                      placeholder="La New Volley Academy Forlì è nata nel 2019..."
                     />
                   </div>
 
