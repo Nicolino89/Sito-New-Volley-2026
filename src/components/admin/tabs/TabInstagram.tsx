@@ -18,7 +18,8 @@ import {
   Upload,
   Pencil,
   Loader2,
-  AlertTriangle
+  AlertTriangle,
+  X
 } from 'lucide-react';
 import { 
   InstagramPost, 
@@ -26,7 +27,7 @@ import {
   saveInstagramPost, 
   deleteInstagramPost, 
   toggleVisibilityInstagramPost,
-  caricaBlobSuStorage
+  uploadBlobWithStatus
 } from '../../../firebase-societa';
 import { compressImage, IMAGE_PRESETS } from '../../../utils/imageCompressor';
 
@@ -40,6 +41,11 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
   const [modalManualOpen, setModalManualOpen] = useState(false);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [previewImgError, setPreviewImgError] = useState(false);
 
   // Form per inserimento/modifica manuale
   const [form, setForm] = useState({
@@ -50,6 +56,8 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     timestamp: new Date().toISOString()
   });
 
+  const isBase64Image = (url?: string) => !!url && url.startsWith('data:');
+
   const isEphemeralInstagramUrl = (url?: string) => {
     if (!url || url.startsWith('data:')) return false;
     const lower = url.toLowerCase();
@@ -58,6 +66,21 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
       lower.includes('fbcdn.net')
     ) && !lower.includes('firebasestorage');
   };
+
+  const normalizeInstagramPermalink = (url?: string): string => {
+    if (!url) return '';
+    return url.trim().split('?')[0].split('#')[0].replace(/\/+$/, '').toLowerCase();
+  };
+
+  const isSpecificPostPermalink = (normalizedUrl: string): boolean => {
+    return normalizedUrl.includes('/p/') || normalizedUrl.includes('/reel/') || normalizedUrl.includes('/tv/');
+  };
+
+  const duplicatePost = (() => {
+    const norm = normalizeInstagramPermalink(form.permalink);
+    if (!isSpecificPostPermalink(norm)) return undefined;
+    return posts.find(p => p.id !== editingPostId && normalizeInstagramPermalink(p.permalink) === norm);
+  })();
 
   const formatLocalInputDatetime = (iso?: string) => {
     try {
@@ -72,6 +95,8 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
 
   const resetForm = () => {
     setEditingPostId(null);
+    setStorageWarning(null);
+    setPreviewImgError(false);
     setForm({
       caption: '',
       media_url: '',
@@ -88,6 +113,8 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
 
   const handleOpenEditModal = (post: InstagramPost) => {
     setEditingPostId(post.id);
+    setStorageWarning(null);
+    setPreviewImgError(false);
     setForm({
       caption: post.caption || '',
       media_url: post.media_url || post.thumbnail_url || '',
@@ -105,19 +132,27 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     }
     try {
       setUploadingImage(true);
+      setStorageWarning(null);
+      setPreviewImgError(false);
       const { blob } = await compressImage(file, IMAGE_PRESETS.CAROSELLO);
-      const permanentUrl = await caricaBlobSuStorage(
+      const res = await uploadBlobWithStatus(
         blob,
         `instagram_posts/manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.webp`
       );
-      if (!permanentUrl) {
-        throw new Error("Impossibile ottenere URL immagine");
+      if (!res.url) {
+        throw new Error(res.errorMessage || "Impossibile ottenere URL immagine");
       }
-      setForm(prev => ({ ...prev, media_url: permanentUrl }));
-      showToast("Foto salvata in modo permanente!", "success");
-    } catch (err) {
+      setForm(prev => ({ ...prev, media_url: res.url }));
+      if (res.storageUploaded) {
+        showToast("Foto caricata su Firebase Storage!", "success");
+      } else {
+        const msg = `Firebase Storage non disponibile (${res.errorCode || 'permessi'}). Immagine convertita in Base64 locale (documento più pesante).`;
+        setStorageWarning(msg);
+        showToast("Attenzione: Storage non raggiungibile, usata copia Base64.", "error");
+      }
+    } catch (err: any) {
       console.error("Errore upload foto Instagram:", err);
-      showToast("Errore durante il caricamento della foto", "error");
+      showToast("Errore durante il caricamento della foto: " + (err?.message || ''), "error");
     } finally {
       setUploadingImage(false);
     }
@@ -146,55 +181,67 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
     }
   };
 
-  const loadPosts = async () => {
+  const loadPosts = async (bypassCache: boolean = true) => {
     setLoading(true);
     try {
-      const data = await getInstagramPostsAll(true);
+      const data = await getInstagramPostsAll(true, undefined, bypassCache);
       setPosts(data);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      showToast("Errore nel caricamento dei post Instagram", "error");
+      showToast("Errore nel caricamento dei post Instagram: " + (e?.message || ''), "error");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadPosts();
+    loadPosts(true);
   }, []);
 
   const handleToggleVisibility = async (id: string, currentVis: boolean) => {
     try {
       await toggleVisibilityInstagramPost(id, !currentVis);
-      setPosts(prev => prev.map(p => p.id === id ? { ...p, visibile: !currentVis } : p));
+      await loadPosts(true);
       showToast(currentVis ? "Post nascosto dal sito" : "Post reso visibile sul sito", "success");
-    } catch (e) {
-      showToast("Errore durante il cambio visibilità", "error");
+    } catch (e: any) {
+      showToast("Errore durante il cambio visibilità: " + (e?.message || ''), "error");
     }
   };
 
   const handleDeletePost = async (id: string) => {
-    if (!window.confirm("Sei sicuro di voler eliminare questo post salvato dal sito?")) return;
     try {
+      setDeletingId(id);
       await deleteInstagramPost(id);
-      setPosts(prev => prev.filter(p => p.id !== id));
-      showToast("Post eliminato con successo", "success");
-    } catch (e) {
-      showToast("Errore durante l'eliminazione", "error");
+      setConfirmDeleteId(null);
+      await loadPosts(true);
+      showToast("Post eliminato definitivamente dal database", "success");
+    } catch (e: any) {
+      console.error("Errore deleteInstagramPost:", e);
+      showToast("Errore durante l'eliminazione: " + (e?.message || 'permessi insufficienti'), "error");
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving || uploadingImage) return;
+
     if (!form.media_url.trim()) {
-      showToast("Inserisci l'URL dell'immagine o video", "error");
+      showToast("Inserisci o carica un'immagine di copertina", "error");
+      return;
+    }
+
+    if (!editingPostId && duplicatePost) {
+      showToast("Questo link Instagram è già presente nel database!", "error");
       return;
     }
 
     try {
+      setIsSaving(true);
       const targetId = editingPostId || `manual_${Date.now()}`;
       const existingPost = editingPostId ? posts.find(p => p.id === editingPostId) : undefined;
-      const nuovo = await saveInstagramPost({
+      await saveInstagramPost({
         id: targetId,
         caption: form.caption.trim(),
         media_url: form.media_url.trim(),
@@ -204,17 +251,15 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
         visibile: existingPost ? existingPost.visibile !== false : true
       });
 
-      setPosts(prev => {
-        if (editingPostId) {
-          return prev.map(p => (p.id === targetId ? nuovo : p));
-        }
-        return [nuovo, ...prev];
-      });
       setModalManualOpen(false);
       resetForm();
-      showToast(editingPostId ? "Post Instagram aggiornato!" : "Post Instagram salvato con successo!", "success");
-    } catch (e) {
-      showToast("Errore durante il salvataggio manuale", "error");
+      await loadPosts(true);
+      showToast(editingPostId ? "Post Instagram aggiornato!" : "Post Instagram pubblicato subito in Homepage!", "success");
+    } catch (e: any) {
+      console.error("Errore salvataggio post Instagram:", e);
+      showToast("Errore durante il salvataggio: " + (e?.message || 'verifica la connessione'), "error");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -239,14 +284,14 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                 <span className="text-zinc-600">•</span>
                 <span className="text-xs font-mono text-emerald-400 font-bold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Pronto per Make.com
+                  Pubblicazione Diretta CMS
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-barlow font-black uppercase text-white mt-1">
                 Feed Instagram Live
               </h2>
               <p className="text-xs sm:text-sm font-inter text-zinc-400 max-w-2xl mt-1 leading-relaxed">
-                Ogni volta che pubblichi un post su Instagram, Make.com lo salva in automatico qui nel database del sito. I post compaiono in tempo reale in Homepage subito sopra le notizie.
+                Gestisci i post mostrati in Homepage nella sezione "Dal Campo ai Social". Caricando la foto dal PC o con Ctrl+V il file viene salvato senza scadenza.
               </p>
             </div>
           </div>
@@ -261,7 +306,7 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
             </button>
 
             <button
-              onClick={loadPosts}
+              onClick={() => loadPosts(true)}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FFE600] hover:bg-[#ebd400] text-zinc-950 font-barlow font-black text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -270,24 +315,24 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
           </div>
         </div>
 
-        {/* Guida Rapida Make.com */}
+        {/* Guida Rapida */}
         <div className="mt-6 pt-5 border-t border-zinc-800/80 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-inter text-zinc-300">
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
             <span className="font-mono text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Passo 1</span>
-            <p className="font-semibold text-white">Trigger Make.com</p>
-            <p className="text-zinc-400 text-[11px]">Modulo <strong>Instagram for Business ➔ Watch Media</strong> per rilevare ogni nuovo post.</p>
+            <p className="font-semibold text-white">Copia / Salva Foto</p>
+            <p className="text-zinc-400 text-[11px]">Da Instagram web o grafica originale, usa <strong>Copia immagine</strong> o salva il file su PC (evita di incollare solo il link CDN).</p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
             <span className="font-mono text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Passo 2</span>
-            <p className="font-semibold text-white">Azione Firestore</p>
-            <p className="text-zinc-400 text-[11px]">Modulo <strong>Cloud Firestore ➔ Create a Document</strong> nella collezione <code className="text-[#FFE600] font-mono">instagram_posts</code>.</p>
+            <p className="font-semibold text-white">Carica nel Modale</p>
+            <p className="text-zinc-400 text-[11px]">Premi <strong>Aggiungi Manuale</strong> e carica il file (o <strong>Ctrl+V</strong>) su <code className="text-[#FFE600] font-mono">instagram_posts</code>.</p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
             <span className="font-mono text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Passo 3</span>
-            <p className="font-semibold text-white">Pubblicazione a 0ms</p>
-            <p className="text-zinc-400 text-[11px]">Il sito legge i dati salvati istantaneamente senza rallentamenti.</p>
+            <p className="font-semibold text-white">Subito in Homepage</p>
+            <p className="text-zinc-400 text-[11px]">Il post appare immediatamente in Homepage con foto e modale "Leggi tutto" per la didascalia intera.</p>
           </div>
         </div>
       </div>
@@ -351,7 +396,7 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                       </span>
                     </div>
 
-                    {/* Badge Visibilità + Avviso URL temporaneo */}
+                    {/* Badge Visibilità + Avvisi URL temporaneo / Base64 */}
                     <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                       {isEphemeralInstagramUrl(post.media_url || post.thumbnail_url) && (
                         <span
@@ -360,6 +405,15 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                         >
                           <AlertTriangle className="w-2.5 h-2.5" />
                           <span>LINK SCADE</span>
+                        </span>
+                      )}
+                      {isBase64Image(post.media_url || post.thumbnail_url) && (
+                        <span
+                          className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border bg-orange-500/20 text-orange-300 border-orange-500/40 flex items-center gap-1"
+                          title="Immagine salvata come Base64 nel documento Firestore invece che su Firebase Storage"
+                        >
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          <span>BASE64</span>
                         </span>
                       )}
                       <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border ${
@@ -420,14 +474,36 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                           {isVisibile ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePost(post.id)}
-                          className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs transition-colors cursor-pointer"
-                          title="Elimina dal database"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteId === post.id ? (
+                          <div className="flex items-center gap-1 bg-red-950/90 border border-red-500/40 rounded-lg px-1.5 py-0.5">
+                            <span className="text-[10px] font-mono text-red-200 font-bold px-1">Eliminare?</span>
+                            <button
+                              type="button"
+                              disabled={deletingId === post.id}
+                              onClick={() => handleDeletePost(post.id)}
+                              className="px-2 py-1 rounded bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-[10px] font-bold uppercase cursor-pointer"
+                            >
+                              {deletingId === post.id ? '...' : 'Sì'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === post.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] font-bold uppercase cursor-pointer"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(post.id)}
+                            className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs transition-colors cursor-pointer"
+                            title="Elimina dal database"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -488,20 +564,39 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                 </div>
 
                 {form.media_url && (
-                  <div className="flex items-center gap-3 p-2 rounded-xl bg-zinc-900/80 border border-zinc-800">
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
                     <img
                       src={form.media_url}
                       alt="Anteprima"
+                      onLoad={() => setPreviewImgError(false)}
+                      onError={() => setPreviewImgError(true)}
                       className="w-14 h-14 rounded-lg object-cover bg-black shrink-0 border border-zinc-700"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-mono text-emerald-400 font-bold truncate">
-                        {isEphemeralInstagramUrl(form.media_url)
-                          ? '⚠️ Link temporaneo IG'
-                          : '✓ Immagine pronta e permanente'}
+                      <p className={`text-[11px] font-mono font-bold truncate ${
+                        previewImgError
+                          ? 'text-red-400'
+                          : isEphemeralInstagramUrl(form.media_url) || isBase64Image(form.media_url)
+                            ? 'text-amber-400'
+                            : 'text-emerald-400'
+                      }`}>
+                        {previewImgError
+                          ? '❌ Immagine non caricabile'
+                          : isEphemeralInstagramUrl(form.media_url)
+                            ? '⚠️ Link temporaneo IG'
+                            : isBase64Image(form.media_url)
+                              ? '⚠️ Salvata in Base64 (non su Storage)'
+                              : '✓ URL Firebase Storage / HTTPS permanente'}
                       </p>
                       <p className="text-[10px] font-mono text-zinc-500 truncate">{form.media_url.slice(0, 65)}...</p>
                     </div>
+                  </div>
+                )}
+
+                {storageWarning && (
+                  <div className="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-[11px] text-orange-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
+                    <span>{storageWarning}</span>
                   </div>
                 )}
 
@@ -519,7 +614,11 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                   required
                   placeholder="Oppure incolla un URL immagine diretto (https://...)"
                   value={form.media_url}
-                  onChange={e => setForm(prev => ({ ...prev, media_url: e.target.value }))}
+                  onChange={e => {
+                    setPreviewImgError(false);
+                    setStorageWarning(null);
+                    setForm(prev => ({ ...prev, media_url: e.target.value }));
+                  }}
                   className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-zinc-300 focus:outline-none focus:border-[#FFE600]"
                 />
               </div>
@@ -535,6 +634,22 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                   onChange={e => setForm(prev => ({ ...prev, permalink: e.target.value }))}
                   className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FFE600]"
                 />
+                {duplicatePost && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-[11px] text-red-200 flex items-center justify-between gap-2">
+                    <span>
+                      ⚠️ Esiste già un post con questo link Instagram nel database.
+                    </span>
+                    {!editingPostId && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(duplicatePost)}
+                        className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-bold text-[10px] uppercase shrink-0 cursor-pointer"
+                      >
+                        Modifica esistente
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -586,23 +701,57 @@ export const TabInstagram: React.FC<TabInstagramProps> = ({ showToast }) => {
                 />
               </div>
 
+              {/* Anteprima Card in Homepage */}
+              {(form.media_url || form.caption) && (
+                <div className="p-3 rounded-2xl bg-zinc-950/90 border border-zinc-800 space-y-2">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 font-bold block">
+                    Anteprima Card Homepage
+                  </span>
+                  <div className="flex items-start gap-3">
+                    <div className="w-20 h-20 rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 shrink-0 flex items-center justify-center">
+                      {form.media_url && !previewImgError ? (
+                        <img src={form.media_url} alt="Anteprima card" className="w-full h-full object-cover" />
+                      ) : (
+                        <Instagram className="w-5 h-5 text-zinc-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-xs font-inter text-zinc-300 line-clamp-3 leading-relaxed">
+                        {form.caption || <span className="text-zinc-600 italic">Nessuna didascalia</span>}
+                      </p>
+                      <span className="text-[10px] font-mono text-[#FFE600] font-bold block">
+                        @newvolleyacademy • {new Date(form.timestamp).toLocaleDateString('it-IT')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => {
                     setModalManualOpen(false);
                     resetForm();
                   }}
-                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-barlow font-bold text-xs uppercase cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-300 font-barlow font-bold text-xs uppercase cursor-pointer"
                 >
                   Annulla
                 </button>
                 <button
                   type="submit"
-                  disabled={uploadingImage}
-                  className="px-5 py-2 rounded-xl bg-[#FFE600] hover:bg-[#ebd400] disabled:opacity-50 text-zinc-950 font-barlow font-black text-xs uppercase tracking-wider cursor-pointer shadow-md"
+                  disabled={uploadingImage || isSaving || (!editingPostId && !!duplicatePost)}
+                  className="px-5 py-2 rounded-xl bg-[#FFE600] hover:bg-[#ebd400] disabled:opacity-50 text-zinc-950 font-barlow font-black text-xs uppercase tracking-wider cursor-pointer shadow-md inline-flex items-center gap-2"
                 >
-                  {editingPostId ? 'Salva Modifiche' : 'Salva nel Feed'}
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {isSaving
+                      ? 'Salvataggio...'
+                      : editingPostId
+                        ? 'Salva Modifiche'
+                        : 'Salva nel Feed'}
+                  </span>
                 </button>
               </div>
             </form>

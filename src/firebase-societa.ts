@@ -719,7 +719,14 @@ export async function caricaFileSuStorage(file: File, pathDest: string): Promise
   }
 }
 
-export async function caricaBlobSuStorage(blob: Blob, pathDest: string): Promise<string> {
+export interface StorageUploadResult {
+  url: string;
+  storageUploaded: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export async function uploadBlobWithStatus(blob: Blob, pathDest: string): Promise<StorageUploadResult> {
   const fallbackToDataURL = (targetBlob: Blob): Promise<string> => {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -730,7 +737,12 @@ export async function caricaBlobSuStorage(blob: Blob, pathDest: string): Promise
   };
 
   if (isDemoMode) {
-    return fallbackToDataURL(blob);
+    return {
+      url: await fallbackToDataURL(blob),
+      storageUploaded: false,
+      errorCode: 'demo-mode',
+      errorMessage: 'Modalità demo attiva'
+    };
   }
   try {
     if (!storage) throw new Error("Storage non inizializzato");
@@ -739,11 +751,22 @@ export async function caricaBlobSuStorage(blob: Blob, pathDest: string): Promise
     const snapshot = await uploadBytes(storageRef, blob, {
       contentType: blob.type || 'image/webp'
     });
-    return await getDownloadURL(snapshot.ref);
-  } catch (error) {
+    const downloadUrl = await getDownloadURL(snapshot.ref);
+    return { url: downloadUrl, storageUploaded: true };
+  } catch (error: any) {
     console.warn("Storage Blob upload fallito, utilizzo fallback DataURL:", error);
-    return fallbackToDataURL(blob);
+    return {
+      url: await fallbackToDataURL(blob),
+      storageUploaded: false,
+      errorCode: error?.code || 'storage-error',
+      errorMessage: error?.message || 'Upload su Firebase Storage non riuscito'
+    };
   }
+}
+
+export async function caricaBlobSuStorage(blob: Blob, pathDest: string): Promise<string> {
+  const res = await uploadBlobWithStatus(blob, pathDest);
+  return res.url;
 }
 
 /**
@@ -4954,7 +4977,29 @@ export function getInstagramPostsDefault(): InstagramPost[] {
   ];
 }
 
-export async function getInstagramPostsAll(includeHidden: boolean = false): Promise<InstagramPost[]> {
+function sortAndFilterInstagramCache(list: InstagramPost[]): InstagramPost[] {
+  const hasReal = list.some(p => !String(p.id || '').startsWith('ig_demo_'));
+  const filtered = hasReal ? list.filter(p => !String(p.id || '').startsWith('ig_demo_')) : list;
+  return [...filtered].sort((a, b) => {
+    const timeA = new Date(a.timestamp || a.data_creazione || a.createdAt || 0).getTime();
+    const timeB = new Date(b.timestamp || b.data_creazione || b.createdAt || 0).getTime();
+    return timeB - timeA;
+  });
+}
+
+function writeInstagramCacheSafe(list: InstagramPost[]): void {
+  try {
+    localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(sortAndFilterInstagramCache(list)));
+  } catch (e) {
+    // Ignora eventuali errori di quota localStorage (es. documenti con immagini base64)
+  }
+}
+
+export async function getInstagramPostsAll(
+  includeHidden: boolean = false,
+  onFreshData?: (freshPosts: InstagramPost[]) => void,
+  bypassCache: boolean = false
+): Promise<InstagramPost[]> {
   const collectionName = "instagram_posts";
   
   if (isDemoMode) {
@@ -4962,19 +5007,24 @@ export async function getInstagramPostsAll(includeHidden: boolean = false): Prom
     return includeHidden ? list : list.filter(p => p.visibile !== false);
   }
 
-  // Cache immediata per caricamento a 0ms
-  try {
-    const cached = localStorage.getItem(INSTAGRAM_CACHE_KEY);
-    if (cached) {
-      const parsed = JSON.parse(cached) as InstagramPost[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Avvia il sync asincrono in background
-        fetchAndCacheInstagramPosts(collectionName, includeHidden);
-        return includeHidden ? parsed : parsed.filter(p => p.visibile !== false);
+  // Cache immediata per caricamento a 0ms, con sync Firestore che aggiorna lo UI al completamento
+  if (!bypassCache) {
+    try {
+      const cached = localStorage.getItem(INSTAGRAM_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as InstagramPost[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          fetchAndCacheInstagramPosts(collectionName, includeHidden)
+            .then((fresh) => {
+              onFreshData?.(fresh);
+            })
+            .catch(() => {});
+          return includeHidden ? parsed : parsed.filter(p => p.visibile !== false);
+        }
       }
+    } catch (e) {
+      // ignore
     }
-  } catch (e) {
-    // ignore
   }
 
   return await fetchAndCacheInstagramPosts(collectionName, includeHidden);
@@ -4986,8 +5036,8 @@ async function fetchAndCacheInstagramPosts(collectionName: string, includeHidden
     const snap = await getDocs(colRef);
     if (snap.empty) {
       const defaults = getInstagramPostsDefault();
-      localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(defaults));
-      return defaults;
+      writeInstagramCacheSafe(defaults);
+      return includeHidden ? defaults : defaults.filter(p => p.visibile !== false);
     }
     const list: InstagramPost[] = [];
     snap.forEach(docSnap => {
@@ -4998,19 +5048,13 @@ async function fetchAndCacheInstagramPosts(collectionName: string, includeHidden
       } as InstagramPost);
     });
 
-    // Ordina per timestamp più recente
-    list.sort((a, b) => {
-      const timeA = new Date(a.timestamp || a.data_creazione || a.createdAt || 0).getTime();
-      const timeB = new Date(b.timestamp || b.data_creazione || b.createdAt || 0).getTime();
-      return timeB - timeA;
-    });
-
-    localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(list));
-    return includeHidden ? list : list.filter(p => p.visibile !== false);
+    const sorted = sortAndFilterInstagramCache(list);
+    writeInstagramCacheSafe(sorted);
+    return includeHidden ? sorted : sorted.filter(p => p.visibile !== false);
   } catch (error) {
     console.warn("Errore getInstagramPostsAll da Firestore, uso fallback:", error);
     const defaults = getInstagramPostsDefault();
-    return defaults;
+    return includeHidden ? defaults : defaults.filter(p => p.visibile !== false);
   }
 }
 
@@ -5021,21 +5065,27 @@ export async function saveInstagramPost(post: Partial<InstagramPost> & { id?: st
   
   const cleanData: any = JSON.parse(JSON.stringify(post, (_key, val) => (val === undefined ? null : val)));
   delete cleanData.id;
-  cleanData.visibile = post.visibile !== false;
+  if (post.visibile !== undefined) {
+    cleanData.visibile = post.visibile !== false;
+  } else if (!post.id || String(post.id).startsWith('manual_')) {
+    cleanData.visibile = true;
+  }
   cleanData.updatedAt = now;
-  if (!cleanData.createdAt) cleanData.createdAt = now;
+  if (!cleanData.createdAt && post.media_url) cleanData.createdAt = now;
 
   if (isDemoMode) {
     const list = getLocalData<InstagramPost[]>(collectionName, getInstagramPostsDefault());
     const idx = list.findIndex(p => p.id === postId);
-    const updated: InstagramPost = { id: postId, ...cleanData };
+    const updated: InstagramPost = idx >= 0
+      ? { ...list[idx], ...cleanData, id: postId }
+      : { id: postId, ...cleanData };
     if (idx >= 0) {
       list[idx] = updated;
     } else {
       list.unshift(updated);
     }
-    setLocalData(collectionName, list);
-    localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(list));
+    setLocalData(collectionName, sortAndFilterInstagramCache(list));
+    writeInstagramCacheSafe(list);
     return updated;
   }
 
@@ -5043,21 +5093,23 @@ export async function saveInstagramPost(post: Partial<InstagramPost> & { id?: st
     const docRef = doc(db, collectionName, postId);
     await setDoc(docRef, cleanData, { merge: true });
     
-    // Aggiorna cache locale
+    // Aggiorna cache locale preservando i campi esistenti
+    let updated: InstagramPost = { id: postId, ...cleanData };
     try {
       const cached = localStorage.getItem(INSTAGRAM_CACHE_KEY);
       let list: InstagramPost[] = cached ? JSON.parse(cached) : [];
       const idx = list.findIndex(p => p.id === postId);
-      const updated: InstagramPost = { id: postId, ...cleanData };
       if (idx >= 0) {
+        updated = { ...list[idx], ...cleanData, id: postId };
         list[idx] = updated;
-      } else {
+        writeInstagramCacheSafe(list);
+      } else if (cleanData.media_url) {
         list.unshift(updated);
+        writeInstagramCacheSafe(list);
       }
-      localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(list));
     } catch(e) {}
 
-    return { id: postId, ...cleanData };
+    return updated;
   } catch (error) {
     console.error("Errore saveInstagramPost:", error);
     throw error;
@@ -5071,7 +5123,7 @@ export async function deleteInstagramPost(id: string): Promise<void> {
     const list = getLocalData<InstagramPost[]>(collectionName, []);
     const filtered = list.filter(p => p.id !== id);
     setLocalData(collectionName, filtered);
-    localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(filtered));
+    writeInstagramCacheSafe(filtered);
     return;
   }
 
@@ -5084,7 +5136,7 @@ export async function deleteInstagramPost(id: string): Promise<void> {
       const cached = localStorage.getItem(INSTAGRAM_CACHE_KEY);
       if (cached) {
         const list = (JSON.parse(cached) as InstagramPost[]).filter(p => p.id !== id);
-        localStorage.setItem(INSTAGRAM_CACHE_KEY, JSON.stringify(list));
+        writeInstagramCacheSafe(list);
       }
     } catch(e) {}
   } catch (error) {
