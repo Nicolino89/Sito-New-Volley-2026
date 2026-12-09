@@ -143,7 +143,10 @@ export default function VoltexCampPage({ societaInfo }: VoltexCampPageProps) {
     try {
       await salvaRichiestaInfoVoltex(nuovaRichiesta);
       
-      const numeroWa = (config.contatti_whatsapp || societaInfo?.contatti?.telefono || '393400000000').replace(/[^0-9]/g, '');
+      const rawWa = (config.contatti_whatsapp && config.contatti_whatsapp !== '393400000000' && config.contatti_whatsapp !== '393401234567')
+        ? config.contatti_whatsapp
+        : (societaInfo?.contatti?.telefono || '393513210332');
+      const numeroWa = rawWa.replace(/[^0-9]/g, '');
       const testoWa = encodeURIComponent(
         `🏐 *RICHIESTA INFORMAZIONI VOLTEX CAMP*\n\n` +
         `• *Nome e Cognome:* ${infoNomeCognome.trim()}\n` +
@@ -191,7 +194,10 @@ export default function VoltexCampPage({ societaInfo }: VoltexCampPageProps) {
     try {
       await salvaIscrizioneVoltex(nuovaIscrizione);
       
-      const numeroWa = (config.contatti_whatsapp || societaInfo?.contatti?.telefono || '393400000000').replace(/[^0-9]/g, '');
+      const rawWa = (config.contatti_whatsapp && config.contatti_whatsapp !== '393400000000' && config.contatti_whatsapp !== '393401234567')
+        ? config.contatti_whatsapp
+        : (societaInfo?.contatti?.telefono || '393513210332');
+      const numeroWa = rawWa.replace(/[^0-9]/g, '');
       const testoWa = encodeURIComponent(
         `🏐 *RICHIESTA ISCRIZIONE VOLTEX CAMP 2026*\n\n` +
         `• *Atleta:* ${nomeAtleta} ${cognomeAtleta} (${dataNascita || 'N.D.'})\n` +
@@ -765,7 +771,7 @@ export default function VoltexCampPage({ societaInfo }: VoltexCampPageProps) {
                         required
                         value={infoTelefono}
                         onChange={e => setInfoTelefono(e.target.value)}
-                        placeholder="es. 340 1234567"
+                        placeholder="es. +39 351 321 0332"
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-red-500"
                       />
                     </div>
@@ -980,7 +986,7 @@ export default function VoltexCampPage({ societaInfo }: VoltexCampPageProps) {
                         required
                         value={telefono}
                         onChange={(e) => setTelefono(e.target.value)}
-                        placeholder="es. 340 1234567"
+                        placeholder="es. +39 351 321 0332"
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-red-500"
                       />
                     </div>

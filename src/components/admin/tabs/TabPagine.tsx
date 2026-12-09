@@ -1058,7 +1058,7 @@ export default function TabPagine({
               <label className="text-slate-500 font-mono text-[10px] uppercase font-bold">Vice Presidente</label>
               <input
                 type="text"
-                placeholder="es. Debora Montanari"
+                placeholder="es. Nome Cognome"
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:border-amber-500"
                 value={societaInfo.organigramma?.vice_presidente || ''}
                 onChange={e => setSocietaInfo({
@@ -1072,7 +1072,7 @@ export default function TabPagine({
               <label className="text-slate-500 font-mono text-[10px] uppercase font-bold">Direttore Tecnico</label>
               <input
                 type="text"
-                placeholder="es. Roberto Baggio"
+                placeholder="es. Nome Cognome"
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:border-amber-500"
                 value={societaInfo.organigramma?.direttore_tecnico || ''}
                 onChange={e => setSocietaInfo({

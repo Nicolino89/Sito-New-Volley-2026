@@ -80,9 +80,9 @@ export default function TabStaff({
         setStaffList([
           {
             id: 'staff_1',
-            nomeCognome: 'Silvia Marchetti',
-            qualificaTecnica: '3° Grado FIPAV, Docente Federale',
-            palmares: 'Promozione Serie C (2024), Titolo Regionale U18',
+            nomeCognome: 'Staff Tecnico NVA',
+            qualificaTecnica: '3° Grado FIPAV',
+            palmares: 'Settore Agonistico FIPAV',
             foto: { url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=500&q=80', positionY: 30, positionX: 50 },
             storicoCarriera: [
               { anno: '2024/2026', societa: 'New Volley Academy', ruolo: '1° Allenatore Serie D Femminile' },
@@ -252,7 +252,7 @@ export default function TabStaff({
                 type="text"
                 required
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
-                placeholder="es. Silvia Marchetti"
+                placeholder="es. Nome Cognome"
                 value={staffForm.nomeCognome}
                 onChange={e => setStaffForm({ ...staffForm, nomeCognome: e.target.value })}
               />

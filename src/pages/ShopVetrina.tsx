@@ -53,7 +53,7 @@ export default function ShopVetrina({ societaInfo }: ShopVetrinaProps) {
   const [selectedTaglia, setSelectedTaglia] = useState<string>('');
 
   // Numero WhatsApp istituzionale segreteria
-  const rawWaNumber = societaInfo?.contatti?.whatsapp || societaInfo?.contatti?.telefono || '393400000000';
+  const rawWaNumber = societaInfo?.contatti?.whatsapp || societaInfo?.contatti?.telefono || '393513210332';
   const cleanWaNumber = rawWaNumber.replace(/[^0-9]/g, '');
   const formattedWa = cleanWaNumber.startsWith('39') ? cleanWaNumber : `39${cleanWaNumber}`;
 

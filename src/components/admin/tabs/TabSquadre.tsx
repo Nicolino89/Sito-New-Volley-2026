@@ -1927,7 +1927,7 @@ export default function TabSquadre({
                   <input
                     type="text"
                     required
-                    placeholder="es. Marchetti"
+                    placeholder="es. Cognome"
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"
                     value={playerForm.cognome}
                     onChange={e => setPlayerForm({ ...playerForm, cognome: e.target.value })}

@@ -169,7 +169,7 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
     }
   };
 
-  const telefono = societaInfo?.contatti?.telefono || '+39 347 1234567';
+  const telefono = societaInfo?.contatti?.telefono || '+39 351 321 0332';
   const whatsappNumber = telefono.replace(/[^0-9]/g, '');
 
   if (loading) {

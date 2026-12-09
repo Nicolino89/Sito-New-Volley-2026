@@ -176,7 +176,7 @@ export default function TabGareFipav({
           categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
           avversario: upcoming.avversario,
           data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'PalaMaroncelli, Forlì',
+          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
           link_mappa: upcoming.link_mappa || '',
           giornata: upcoming.giornata,
           casa: upcoming.casa,
@@ -278,7 +278,7 @@ export default function TabGareFipav({
             categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
             avversario: cleanTeamDisplayName(upcoming.avversario),
             data_ora: `${upcoming.data} ${upcoming.ora}`,
-            luogo: upcoming.luogo || 'PalaMaroncelli, Forlì',
+            luogo: upcoming.luogo || 'Impianto NVA, Forlì',
             link_mappa: upcoming.link_mappa || '',
             giornata: upcoming.giornata,
             casa: upcoming.casa,
@@ -330,7 +330,7 @@ export default function TabGareFipav({
           categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
           avversario: upcoming.avversario,
           data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'PalaMaroncelli, Forlì',
+          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
           link_mappa: upcoming.link_mappa || '',
           giornata: upcoming.giornata,
           casa: upcoming.casa,
@@ -414,7 +414,7 @@ export default function TabGareFipav({
           categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
           avversario: upcoming.avversario,
           data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'PalaMaroncelli, Forlì',
+          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
           link_mappa: upcoming.link_mappa || '',
           giornata: upcoming.giornata,
           casa: upcoming.casa,
@@ -486,7 +486,7 @@ export default function TabGareFipav({
           categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
           avversario: upcoming.avversario,
           data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'PalaMaroncelli, Forlì',
+          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
           link_mappa: upcoming.link_mappa || '',
           giornata: upcoming.giornata,
           casa: upcoming.casa,
@@ -513,7 +513,7 @@ export default function TabGareFipav({
       ora: '20:30',
       avversario: '',
       casa: true,
-      luogo: 'PalaMaroncelli, Forlì',
+      luogo: 'Impianto NVA, Forlì',
       risultato: '',
       setNva: null,
       setAvversario: null,
@@ -1263,7 +1263,7 @@ export default function TabGareFipav({
                   <label className="text-zinc-600 text-xs font-semibold uppercase">Luogo / Impianto</label>
                   <input
                     type="text"
-                    placeholder="es. PalaMaroncelli, Forlì"
+                    placeholder="es. Palasport Comunale, Forlì"
                     value={editingMatch.luogo || ''}
                     onChange={(e) => setEditingMatch({ ...editingMatch, luogo: e.target.value })}
                     className="w-full bg-zinc-50 border border-zinc-300 rounded-xl p-2.5 text-xs font-medium text-zinc-900"

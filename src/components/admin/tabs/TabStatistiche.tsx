@@ -857,7 +857,7 @@ export default function TabStatistiche({
                         NEW VOLLEY ACADEMY FORLÌ
                       </h2>
                       <p className="text-[11px] text-slate-600 font-mono">
-                        A.S.D. Affiliata FIPAV • Codice: 08-075-0143
+                        A.S.D. Affiliata FIPAV • Codice: 08.036.0206
                       </p>
                       <p className="text-[10px] text-amber-700 font-bold font-mono">
                         Portale Ufficiale: https://newvolleyacademy.it

@@ -216,11 +216,33 @@ function getInitialCache() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         if (parsed.societaInfo?.contatti) {
-          if (!parsed.societaInfo.contatti.telefono || parsed.societaInfo.contatti.telefono.includes('0543') || parsed.societaInfo.contatti.telefono.includes('789')) {
+          if (!parsed.societaInfo.contatti.telefono || parsed.societaInfo.contatti.telefono.includes('0543') || parsed.societaInfo.contatti.telefono.includes('789') || parsed.societaInfo.contatti.telefono.includes('1234567')) {
             parsed.societaInfo.contatti.telefono = '+39 351 321 0332';
+          }
+          if (!parsed.societaInfo.contatti.whatsapp || parsed.societaInfo.contatti.whatsapp.includes('0543') || parsed.societaInfo.contatti.whatsapp.includes('3400000000')) {
+            parsed.societaInfo.contatti.whatsapp = '+39 351 321 0332';
           }
           if (!parsed.societaInfo.contatti.email || parsed.societaInfo.contatti.email.includes('forli.it')) {
             parsed.societaInfo.contatti.email = 'info@newvolleyacademy.it';
+          }
+          if (!parsed.societaInfo.contatti.pec || parsed.societaInfo.contatti.pec === 'newvolleyacademyforli@legalmail.it') {
+            parsed.societaInfo.contatti.pec = 'newvolleyacademy@pec.it';
+          }
+        }
+        if (parsed.societaInfo && (!parsed.societaInfo.codice_fipav || parsed.societaInfo.codice_fipav === '080390199' || parsed.societaInfo.codice_fipav === '08-075-0143')) {
+          parsed.societaInfo.codice_fipav = '08.036.0206';
+        }
+        if (parsed.societaConfig) {
+          if (!parsed.societaConfig.codiceFipav || parsed.societaConfig.codiceFipav === '080390199' || parsed.societaConfig.codiceFipav === '08-075-0143') {
+            parsed.societaConfig.codiceFipav = '08.036.0206';
+          }
+          if (!parsed.societaConfig.pec || parsed.societaConfig.pec === 'newvolleyacademyforli@legalmail.it') {
+            parsed.societaConfig.pec = 'newvolleyacademy@pec.it';
+          }
+          if (Array.isArray(parsed.societaConfig.consiglioDirettivo)) {
+            parsed.societaConfig.consiglioDirettivo = parsed.societaConfig.consiglioDirettivo.filter((m: any) =>
+              !['debora montanari', 'alessandro verri', 'chiara boscolo'].includes((m.nome || '').toLowerCase().trim())
+            );
           }
         }
         if (parsed.societaConfig && Array.isArray(parsed.societaConfig.staffTecnico)) {
@@ -565,19 +587,39 @@ export default function App() {
 
       // Sanitize info e config contatti per garantire dati reali NVA
       if (info && info.contatti) {
-        if (!info.contatti.telefono || info.contatti.telefono.includes('0543') || info.contatti.telefono.includes('789')) {
+        if (!info.contatti.telefono || info.contatti.telefono.includes('0543') || info.contatti.telefono.includes('789') || info.contatti.telefono.includes('1234567')) {
           info.contatti.telefono = '+39 351 321 0332';
+        }
+        if (!info.contatti.whatsapp || info.contatti.whatsapp.includes('0543') || info.contatti.whatsapp.includes('3400000000')) {
+          info.contatti.whatsapp = '+39 351 321 0332';
         }
         if (!info.contatti.email || info.contatti.email.includes('forli.it')) {
           info.contatti.email = 'info@newvolleyacademy.it';
         }
+        if (!info.contatti.pec || info.contatti.pec === 'newvolleyacademyforli@legalmail.it') {
+          info.contatti.pec = 'newvolleyacademy@pec.it';
+        }
+      }
+      if (info && (!info.codice_fipav || info.codice_fipav === '080390199' || info.codice_fipav === '08-075-0143')) {
+        info.codice_fipav = '08.036.0206';
       }
       if (config) {
-        if (!config.telefono || config.telefono.includes('0543') || config.telefono.includes('789')) {
+        if (!config.telefono || config.telefono.includes('0543') || config.telefono.includes('789') || config.telefono.includes('1234567')) {
           config.telefono = '+39 351 321 0332';
         }
         if (!config.email || config.email.includes('forli.it')) {
           config.email = 'info@newvolleyacademy.it';
+        }
+        if (!config.pec || config.pec === 'newvolleyacademyforli@legalmail.it') {
+          config.pec = 'newvolleyacademy@pec.it';
+        }
+        if (!config.codiceFipav || config.codiceFipav === '080390199' || config.codiceFipav === '08-075-0143') {
+          config.codiceFipav = '08.036.0206';
+        }
+        if (Array.isArray(config.consiglioDirettivo)) {
+          config.consiglioDirettivo = config.consiglioDirettivo.filter((m: any) =>
+            !['debora montanari', 'alessandro verri', 'chiara boscolo'].includes((m.nome || '').toLowerCase().trim())
+          );
         }
         if (config.staffTecnico && Array.isArray(config.staffTecnico)) {
           const mockNames = ['roberto baggio', 'ettore gulinelli', 'giulia neri', 'marco de marchi'];

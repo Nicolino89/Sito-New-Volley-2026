@@ -1549,7 +1549,7 @@ export default function Home({
                 </div>
                 <div className="flex justify-between">
                   <span>Cod. Fipav:</span>
-                  <span className="font-bold text-slate-900">{societaInfo?.codice_fipav || '080390199'}</span>
+                  <span className="font-bold text-slate-900">{(societaInfo?.codice_fipav && societaInfo.codice_fipav !== '080390199' && societaInfo.codice_fipav !== '08-075-0143') ? societaInfo.codice_fipav : '08.036.0206'}</span>
                 </div>
               </div>
             </div>

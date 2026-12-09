@@ -1181,7 +1181,7 @@ export default function TabVoltexCamp({ showToast }: TabVoltexCampProps) {
                   type="text"
                   value={config.contatti_whatsapp}
                   onChange={(e) => setConfig({ ...config, contatti_whatsapp: e.target.value })}
-                  placeholder="393401234567"
+                  placeholder="393513210332"
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300"
                 />
               </div>

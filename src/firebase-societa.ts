@@ -55,6 +55,7 @@ export interface SocietaInfo {
   anno_fondazione: number;
   sede_legale: string;
   partita_iva: string;
+  codice_fipav?: string;
   contatti: {
     email: string;
     telefono: string;
@@ -895,24 +896,22 @@ const DEFAULT_SOCIETA_INFO: SocietaInfo = {
   anno_fondazione: 2019,
   sede_legale: "Via Pola 10, 47122 Forlì (FC)",
   partita_iva: "04443070406",
+  codice_fipav: "08.036.0206",
   contatti: {
     email: "info@newvolleyacademy.it",
     telefono: "+39 351 321 0332",
     whatsapp: "+39 351 321 0332",
-    pec: "newvolleyacademyforli@legalmail.it",
+    pec: "newvolleyacademy@pec.it",
     social_facebook: "https://facebook.com/newvolleyacademyforli",
     social_instagram: "https://instagram.com/newvolleyacademyforli"
   },
   organigramma: {
     presidente: "Walter Gagliardi",
-    vice_presidente: "Debora Montanari",
+    vice_presidente: "",
     direttore_tecnico: "",
     responsabile_settore_giovanile: "",
     direttivo: [
-      { ruolo: "Presidente", nome: "Walter Gagliardi" },
-      { ruolo: "Vice Presidente & Tesoriere", nome: "Debora Montanari" },
-      { ruolo: "Direttore Sportivo", nome: "Alessandro Verri" },
-      { ruolo: "Responsabile Comunicazione", nome: "Chiara Boscolo" }
+      { ruolo: "Presidente", nome: "Walter Gagliardi" }
     ],
     staff_tecnico: []
   },
@@ -948,28 +947,24 @@ const DEFAULT_NEWS: NewsBlog[] = [
     id: "news_01",
     titolo: "La prima squadra vola alle Finali Regionali: vittoria decisiva al tie-break!",
     data_pubblicazione: "2026-06-25T18:30:00Z",
-    testo: "Un'impresa epica tra le mura amiche del PalaVolley Academy. Sotto di due set, le nostre ragazze della Serie D compiono una rimonta pazzesca superando il Volley Verona al quinto set (15-12). Coach Gulinelli dichiara a fine partita: 'Questo gruppo ha un cuore immenso. Ora testa alle finali regionali di Padova del prossimo mese, vogliamo sognare fino in fondo'. Un grande ringraziamento a tutto il pubblico accorso numeroso a sostenerci!",
+    testo: "Una grande prova di carattere della nostra prima squadra davanti al pubblico di casa. Sotto di due set, le Pantere della Serie D compiono una rimonta spettacolare superando le avversarie al quinto set (15-12). Lo staff tecnico dichiara a fine partita: 'Questo gruppo ha un cuore immenso. Continuiamo a lavorare così'. Un grande ringraziamento a tutto il pubblico accorso numeroso a sostenerci!",
     foto_copertina_url: "https://images.unsplash.com/photo-1592656094267-764a45068526?w=800&auto=format&fit=crop&q=80",
     tag_categoria: "Serie D",
-    autore: "Chiara Boscolo",
+    autore: "Redazione NVA",
     social_trigger: {
-      attivo: true,
-      stato_pubblicazione: "completata",
-      webhook_url: "https://hooks.zapier.com/hooks/catch/12345/abcde",
-      log_invio: [
-        { timestamp: "2026-06-25T18:32:00Z", platform: "facebook", status: "success", messageId: "FB_POST_98723" },
-        { timestamp: "2026-06-25T18:32:05Z", platform: "instagram", status: "success", messageId: "IG_POST_55124" }
-      ]
+      attivo: false,
+      stato_pubblicazione: "non_avviata",
+      webhook_url: ""
     }
   },
   {
     id: "news_02",
-    titolo: "Presentato il camp estivo 'New Volley Summer Camp 2026' per ragazzi e ragazze",
+    titolo: "Presentato il camp estivo 'New Volley Summer Camp' per ragazzi e ragazze",
     data_pubblicazione: "2026-06-15T09:00:00Z",
-    testo: "Aperte ufficialmente le iscrizioni per l'evento estivo più atteso dell'anno. Tre settimane all'insegna del divertimento, della pallavolo e del mare, sotto la supervisione del nostro Direttore Tecnico Roberto Baggio e di istruttori federali qualificati. Il camp si terrà presso la struttura marittima di Lignano Sabbiadoro. Sconti speciali per i tesserati dell'Academy e per fratelli/sorelle. Posti limitati!",
+    testo: "Aperte ufficialmente le iscrizioni per l'evento estivo della New Volley Academy. Settimane all'insegna del divertimento, della pallavolo e della tecnica individuale sotto la supervisione dello staff tecnico e di istruttori federali qualificati. Sconti speciali per i tesserati dell'Academy e per fratelli/sorelle. Posti limitati!",
     foto_copertina_url: "https://images.unsplash.com/photo-1544698310-74ea9d1c8258?w=800&auto=format&fit=crop&q=80",
     tag_categoria: "Eventi",
-    autore: "Chiara Boscolo",
+    autore: "Redazione NVA",
     social_trigger: {
       attivo: false,
       stato_pubblicazione: "non_avviata"
@@ -977,19 +972,16 @@ const DEFAULT_NEWS: NewsBlog[] = [
   },
   {
     id: "news_03",
-    titolo: "Comunicato Ufficiale: Assemblea Generale dei Soci della Pallavolo NVA",
+    titolo: "Comunicato Ufficiale: Assemblea Generale dei Soci NVA Forlì",
     data_pubblicazione: "2026-06-01T14:00:00Z",
-    testo: "Si comunica a tutti i soci che il giorno venerdì 10 luglio 2026 alle ore 19:00 in prima convocazione, e alle ore 20:30 in seconda convocazione, si terrà l'Assemblea Generale Ordinaria dei Soci presso la sala riunioni della sede sociale in Viale dello Sport 44, Padova. All'ordine del giorno l'approvazione del bilancio consuntivo 2025 e l'esposizione dei programmi agonistici per la stagione 2026/2027.",
+    testo: "Si comunica a tutti i soci che è convocata l'Assemblea Generale Ordinaria dei Soci dell'A.S.D. New Volley Academy Forlì presso la sede sociale in Via Pola 10, Forlì. All'ordine del giorno l'approvazione del bilancio consuntivo e l'esposizione dei programmi agonistici per la nuova stagione sportiva.",
     foto_copertina_url: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80",
     tag_categoria: "Comunicato Ufficiale",
-    autore: "Silvia Marchetti",
+    autore: "Segreteria NVA",
     social_trigger: {
-      attivo: true,
-      stato_pubblicazione: "completata",
-      webhook_url: "https://hooks.zapier.com/hooks/catch/12345/abcde",
-      log_invio: [
-        { timestamp: "2026-06-01T14:02:12Z", platform: "facebook", status: "success", messageId: "FB_POST_11204" }
-      ]
+      attivo: false,
+      stato_pubblicazione: "non_avviata",
+      webhook_url: ""
     }
   }
 ];
@@ -1013,9 +1005,9 @@ const DEFAULT_SQUADRE: RosaSquadra[] = [
     campionato: "FIPAV Emilia-Romagna Serie D - Girone E",
     fipav_url: "https://www.fipav-er.it/risultati-classifiche/scheda-campionato?CampionatoId=4124",
     allenatori: {
-      primo: "Ettore Gulinelli",
-      secondo: "Davide Contadin",
-      dirigente_accompagnatore: "Paolo Bellini"
+      primo: "Staff Tecnico NVA",
+      secondo: "",
+      dirigente_accompagnatore: ""
     },
     id_atleti: ["gio_01", "gio_02", "gio_03", "gio_04", "gio_05", "gio_08"],
     sponsor_abbinato_id: "spon_01",
@@ -1025,11 +1017,11 @@ const DEFAULT_SQUADRE: RosaSquadra[] = [
       { avversario: "Rubicone In Volley", data: "2026-06-10", ora: "20:30", set_vinti: 1, set_persi: 3, casa: true, terminata: true }
     ],
     partite: [
-      { id: "p-f-1", giornata: "1ª Giornata", data: "18/10/2025", ora: "20:30", avversario: "Volley Cesena", casa: true, luogo: "PalaMaroncelli, Forlì", risultato: "3 - 2", setNva: 3, setAvversario: 2, parzialiSet: "25-22, 23-25, 25-19, 21-25, 15-11", terminata: true },
+      { id: "p-f-1", giornata: "1ª Giornata", data: "18/10/2025", ora: "20:30", avversario: "Volley Cesena", casa: true, luogo: "Impianto NVA, Forlì", risultato: "3 - 2", setNva: 3, setAvversario: 2, parzialiSet: "25-22, 23-25, 25-19, 21-25, 15-11", terminata: true },
       { id: "p-f-2", giornata: "2ª Giornata", data: "25/10/2025", ora: "21:00", avversario: "Ravenna Volley Club", casa: false, luogo: "PalaCosta, Ravenna", risultato: "0 - 3", setNva: 3, setAvversario: 0, parzialiSet: "25-18, 25-17, 25-20", terminata: true },
-      { id: "p-f-3", giornata: "3ª Giornata", data: "01/11/2025", ora: "20:30", avversario: "Rubicone In Volley", casa: true, luogo: "PalaMaroncelli, Forlì", risultato: "1 - 3", setNva: 1, setAvversario: 3, parzialiSet: "20-25, 25-22, 19-25, 22-25", terminata: true },
+      { id: "p-f-3", giornata: "3ª Giornata", data: "01/11/2025", ora: "20:30", avversario: "Rubicone In Volley", casa: true, luogo: "Impianto NVA, Forlì", risultato: "1 - 3", setNva: 1, setAvversario: 3, parzialiSet: "20-25, 25-22, 19-25, 22-25", terminata: true },
       { id: "p-f-4", giornata: "4ª Giornata", data: "08/11/2025", ora: "18:00", avversario: "Cattolica Volley", casa: false, luogo: "Palasport Comunale, Cattolica", risultato: "", setNva: null, setAvversario: null, terminata: false },
-      { id: "p-f-5", giornata: "5ª Giornata", data: "15/11/2025", ora: "20:30", avversario: "Volley Team Bologna", casa: true, luogo: "PalaMaroncelli, Forlì", risultato: "", setNva: null, setAvversario: null, terminata: false }
+      { id: "p-f-5", giornata: "5ª Giornata", data: "15/11/2025", ora: "20:30", avversario: "Volley Team Bologna", casa: true, luogo: "Impianto NVA, Forlì", risultato: "", setNva: null, setAvversario: null, terminata: false }
     ],
     classifica: [
       { pos: 1, squadra: "Rubicone In Volley", punti: 9, giocate: 3, vinte: 3, perse: 0, setVinti: 9, setPersi: 2 },
@@ -1049,8 +1041,8 @@ const DEFAULT_SQUADRE: RosaSquadra[] = [
     stagione: "2025/2026",
     campionato: "CSI Forlì-Cesena Prima Categoria",
     allenatori: {
-      primo: "Roberto Baggio",
-      dirigente_accompagnatore: "Gianluca Pozzi"
+      primo: "Staff Tecnico NVA",
+      dirigente_accompagnatore: ""
     },
     id_atleti: ["gio_01", "gio_06", "gio_07"],
     sponsor_abbinato_id: "spon_03",
@@ -1068,7 +1060,7 @@ const DEFAULT_SQUADRE: RosaSquadra[] = [
     stagione: "2024/2025",
     campionato: "FIPAV Forlì-Cesena Under 16 - Girone Gold",
     allenatori: {
-      primo: "Giulia Neri"
+      primo: "Staff Tecnico NVA"
     },
     id_atleti: ["gio_06", "gio_07"],
     sponsor_abbinato_id: "spon_02",
@@ -1082,9 +1074,9 @@ const DEFAULT_SQUADRE: RosaSquadra[] = [
     campionato: "FIPAV Emilia-Romagna Serie D Maschile - Girone A",
     fipav_url: "https://www.fipav-er.it/risultati-classifiche/scheda-campionato?CampionatoId=4123",
     allenatori: {
-      primo: "Marco Spazzoli",
-      secondo: "Stefano Recine",
-      dirigente_accompagnatore: "Valerio Casadei"
+      primo: "Staff Tecnico NVA",
+      secondo: "",
+      dirigente_accompagnatore: ""
     },
     id_atleti: ["gio_03", "gio_04", "gio_08"],
     sponsor_abbinato_id: "spon_02",
@@ -1495,7 +1487,7 @@ export async function getSocietaInfo(): Promise<SocietaInfo> {
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const data = docSnap.data() as SocietaInfo;
-      const mockNames = ['roberto baggio', 'ettore gulinelli', 'giulia neri', 'marco de marchi'];
+      const mockNames = ['roberto baggio', 'ettore gulinelli', 'giulia neri', 'marco de marchi', 'debora montanari', 'alessandro verri', 'chiara boscolo'];
       if (data?.organigramma?.staff_tecnico && Array.isArray(data.organigramma.staff_tecnico)) {
         const isOnlyMock = data.organigramma.staff_tecnico.length > 0 && data.organigramma.staff_tecnico.every((s: any) =>
           mockNames.includes((s.nome || '').toLowerCase().trim())
@@ -1504,23 +1496,55 @@ export async function getSocietaInfo(): Promise<SocietaInfo> {
           data.organigramma.staff_tecnico = [];
         }
       }
+      if (data?.organigramma) {
+        if (mockNames.includes((data.organigramma.vice_presidente || '').toLowerCase().trim())) {
+          data.organigramma.vice_presidente = '';
+        }
+        if (mockNames.includes((data.organigramma.direttore_tecnico || '').toLowerCase().trim())) {
+          data.organigramma.direttore_tecnico = '';
+        }
+        if (Array.isArray(data.organigramma.direttivo)) {
+          data.organigramma.direttivo = data.organigramma.direttivo.filter((d: any) =>
+            !['debora montanari', 'alessandro verri', 'chiara boscolo'].includes((d.nome || '').toLowerCase().trim())
+          );
+        }
+      }
       const pIvaClean = (data.partita_iva || '').trim();
       const normalizedPIva = (!pIvaClean || pIvaClean === 'IT09876543210' || pIvaClean === '01234567890')
         ? DEFAULT_SOCIETA_INFO.partita_iva
         : pIvaClean;
+      const fipavClean = (data.codice_fipav || '').trim();
+      const normalizedFipav = (!fipavClean || fipavClean === '080390199' || fipavClean === '08-075-0143')
+        ? '08.036.0206'
+        : fipavClean;
       const normalizedAnno = (!data.anno_fondazione || Number(data.anno_fondazione) === 2018)
         ? 2019
         : data.anno_fondazione;
       const normalizedSede = (!data.sede_legale || data.sede_legale.toLowerCase().includes('appennino'))
         ? DEFAULT_SOCIETA_INFO.sede_legale
         : data.sede_legale;
+      const rawTel = (data.contatti?.telefono || '').trim();
+      const rawWa = (data.contatti?.whatsapp || '').trim();
+      const rawEmail = (data.contatti?.email || '').trim();
+      const rawPec = (data.contatti?.pec || '').trim();
+      const isDummyTel = (v: string) => !v || v.includes('0543') || v.includes('789') || v.includes('1234567') || v.includes('3400000000');
+      const normalizedContatti = {
+        ...(DEFAULT_SOCIETA_INFO.contatti),
+        ...(data.contatti || {}),
+        telefono: isDummyTel(rawTel) ? '+39 351 321 0332' : rawTel,
+        whatsapp: isDummyTel(rawWa) ? '+39 351 321 0332' : rawWa,
+        email: (!rawEmail || rawEmail.includes('forli.it') || rawEmail.includes('example')) ? 'info@newvolleyacademy.it' : rawEmail,
+        pec: (!rawPec || rawPec === 'newvolleyacademyforli@legalmail.it') ? 'newvolleyacademy@pec.it' : rawPec
+      };
       return {
         ...data,
         id: docSnap.id,
         nome: (!data.nome || data.nome === 'New Volley Academy Forlì') ? DEFAULT_SOCIETA_INFO.nome : data.nome,
         partita_iva: normalizedPIva,
+        codice_fipav: normalizedFipav,
         anno_fondazione: normalizedAnno,
-        sede_legale: normalizedSede
+        sede_legale: normalizedSede,
+        contatti: normalizedContatti
       } as SocietaInfo;
     } else {
       // Inizializza con quelli di default se vuoto
@@ -2244,7 +2268,7 @@ const DEFAULT_CAMP_TEXTS: CampTexts = {
   location: 'EuroCamp Cesenatico',
   locationDettaglio: 'Spiaggia privata, campi indoor e outdoor.',
   staff: 'Direzione Pro',
-  staffDettaglio: 'Sotto la guida di Ettore Gulinelli e staff federale.',
+  staffDettaglio: 'Sotto la guida dello staff tecnico federale NVA.',
   quota: 'A partire da € 420',
   quotaDettaglio: 'Sconti per fratelli e atleti tesserati NVA.',
   iscrizioni_aperte: true
@@ -2440,7 +2464,7 @@ export const DEFAULT_VOLTEX_CAMP_CONFIG: VoltexCampConfig = {
   iscrizioni_ricevute: [],
   richieste_info: [],
   iscrizioni_aperte: true,
-  contatti_whatsapp: "393400000000",
+  contatti_whatsapp: "393513210332",
   instagram_username: "voltexcamp",
   banner_attivo: true,
   testo_annuncio: "Iscrizioni ancora aperte! Posti limitati per garantire la massima qualità tecnica.",
@@ -2456,9 +2480,14 @@ export async function getVoltexCampConfig(): Promise<VoltexCampConfig> {
     const snap = await getDoc(docRef);
     if (snap.exists()) {
       const data = snap.data() as VoltexCampConfig;
+      const rawWa = (data.contatti_whatsapp || '').trim();
+      const cleanWa = (!rawWa || rawWa === '393400000000' || rawWa === '393401234567')
+        ? DEFAULT_VOLTEX_CAMP_CONFIG.contatti_whatsapp
+        : rawWa;
       return {
         ...DEFAULT_VOLTEX_CAMP_CONFIG,
         ...data,
+        contatti_whatsapp: cleanWa,
         date_camp: data.date_camp || DEFAULT_VOLTEX_CAMP_CONFIG.date_camp,
         iscrizioni_ricevute: data.iscrizioni_ricevute || [],
         richieste_info: data.richieste_info || [],
@@ -2936,12 +2965,12 @@ const DEFAULT_CAMP_TORNEI: EventoCampTorneo[] = [
     sottotitolo: "Edizione 2026",
     descrizione: "Il camp estivo ufficiale della New Volley Academy, rivolto a ragazzi e ragazze che vogliono migliorare la propria tecnica sotto la guida di tecnici federali e giocatori professionisti. Sessioni di allenamento giornaliere, tornei interni e tanto divertimento!",
     dataPeriodo: "05 Luglio — 19 Luglio 2026",
-    location: "PalaMaroncelli / Impianti NVA",
-    locationDettaglio: "Via Maroncelli 15, Forlì",
+    location: "Impianti Sportivi NVA",
+    locationDettaglio: "Forlì (FC)",
     stato: 'ATTIVO',
     visibilitaIscrizioni: 'APERTE',
     camp: {
-      staffTecnico: "Coach Andrea Rossi",
+      staffTecnico: "Staff Tecnico Federale NVA",
       staffDettaglio: "Selezionatore Regionale FIPAV, coadiuvato da atleti di Serie A",
       quotaIscrizione: "€ 250 a settimana",
       scontiTariffe: "Sconto 10% per fratelli/sorelle o per iscrizioni a più settimane",
@@ -2980,7 +3009,7 @@ const DEFAULT_CAMP_TORNEI: EventoCampTorneo[] = [
     sottotitolo: "Edizione 2025",
     descrizione: "Il camp estivo dell'anno scorso è stato un enorme successo con record di presenze.",
     dataPeriodo: "01 Luglio — 14 Luglio 2025",
-    location: "PalaMaroncelli Forlì",
+    location: "Impianti Sportivi NVA",
     locationDettaglio: "Forlì",
     stato: 'CONCLUSO',
     visibilitaIscrizioni: 'NASCOSTO',
@@ -3965,21 +3994,18 @@ export const DEFAULT_SOCIETA_CONFIG: SocietaConfig = {
   nomeSocieta: "A.S.D. New Volley Academy Forlì",
   annoFondazione: "2019",
   coloriSociali: "Giallo-Nero",
-  codiceFipav: "080390199",
+  codiceFipav: "08.036.0206",
   descrizione: "La New Volley Academy è la scuola di pallavolo di riferimento per la crescita dei giovani atleti ed atlete, basata su valori sportivi, dedizione e passione.",
   sedeLegale: "Via Pola 10, 47122 Forlì (FC)",
   email: "info@newvolleyacademy.it",
   telefono: "+39 351 321 0332",
-  pec: "newvolleyacademyforli@legalmail.it",
+  pec: "newvolleyacademy@pec.it",
   carosello: {
     foto: [],
     intervallo: 5
   },
   consiglioDirettivo: [
-    { id: "dir-1", ruolo: "Presidente", nome: "Walter Gagliardi", ordine: 1 },
-    { id: "dir-2", ruolo: "Vice Presidente & Tesoriere", nome: "Debora Montanari", ordine: 2 },
-    { id: "dir-3", ruolo: "Direttore Sportivo", nome: "Alessandro Verri", ordine: 3 },
-    { id: "dir-4", ruolo: "Responsabile Comunicazione", nome: "Chiara Boscolo", ordine: 4 }
+    { id: "dir-1", ruolo: "Presidente", nome: "Walter Gagliardi", ordine: 1 }
   ],
   staffTecnico: [],
   palestre: [
@@ -4016,6 +4042,22 @@ export async function getSocietaConfig(): Promise<SocietaConfig> {
         ? { ...rawStoria, descrizione: rawStoria.descrizione.replace(/nata nel 2018\b/gi, 'nata nel 2019') }
         : rawStoria;
 
+      const rawFipav = (data.codiceFipav || '').trim();
+      const cleanFipav = (!rawFipav || rawFipav === '080390199' || rawFipav === '08-075-0143')
+        ? DEFAULT_SOCIETA_CONFIG.codiceFipav
+        : rawFipav;
+      const rawPec = (data.pec || '').trim();
+      const cleanPec = (!rawPec || rawPec === 'newvolleyacademyforli@legalmail.it')
+        ? DEFAULT_SOCIETA_CONFIG.pec
+        : rawPec;
+      const rawTel = (data.telefono || '').trim();
+      const cleanTel = (!rawTel || rawTel.includes('0543') || rawTel.includes('789') || rawTel.includes('1234567') || rawTel.includes('3400000000'))
+        ? DEFAULT_SOCIETA_CONFIG.telefono
+        : rawTel;
+      const mockBoardNames = ['debora montanari', 'alessandro verri', 'chiara boscolo'];
+      const rawBoard = Array.isArray(data.consiglioDirettivo) ? data.consiglioDirettivo : DEFAULT_SOCIETA_CONFIG.consiglioDirettivo;
+      const cleanBoard = rawBoard.filter((m: any) => !mockBoardNames.includes((m.nome || '').toLowerCase().trim()));
+
       const merged: SocietaConfig = {
         nomeSocieta: (!data.nomeSocieta || data.nomeSocieta === 'New Volley Academy Forlì')
           ? DEFAULT_SOCIETA_CONFIG.nomeSocieta
@@ -4024,16 +4066,16 @@ export async function getSocietaConfig(): Promise<SocietaConfig> {
           ? '2019'
           : data.annoFondazione,
         coloriSociali: data.coloriSociali || DEFAULT_SOCIETA_CONFIG.coloriSociali,
-        codiceFipav: data.codiceFipav || DEFAULT_SOCIETA_CONFIG.codiceFipav,
+        codiceFipav: cleanFipav,
         descrizione: data.descrizione || DEFAULT_SOCIETA_CONFIG.descrizione,
         sedeLegale: (!data.sedeLegale || data.sedeLegale.toLowerCase().includes('appennino'))
           ? DEFAULT_SOCIETA_CONFIG.sedeLegale
           : data.sedeLegale,
         email: data.email || DEFAULT_SOCIETA_CONFIG.email,
-        telefono: data.telefono || DEFAULT_SOCIETA_CONFIG.telefono,
-        pec: data.pec || DEFAULT_SOCIETA_CONFIG.pec,
+        telefono: cleanTel,
+        pec: cleanPec,
         carosello: data.carosello || DEFAULT_SOCIETA_CONFIG.carosello,
-        consiglioDirettivo: data.consiglioDirettivo || DEFAULT_SOCIETA_CONFIG.consiglioDirettivo,
+        consiglioDirettivo: cleanBoard.length > 0 ? cleanBoard : DEFAULT_SOCIETA_CONFIG.consiglioDirettivo,
         staffTecnico: cleanStaff,
         palestre: data.palestre || DEFAULT_SOCIETA_CONFIG.palestre,
         organigramma: data.organigramma || DEFAULT_SOCIETA_CONFIG.organigramma,
@@ -4866,7 +4908,7 @@ export function getInstagramPostsDefault(): InstagramPost[] {
       caption: "Vittoria al cardiopalma al quinto set! Le nostre ragazze della Serie D espugnano il campo avversario con grinta e carattere. Grazie al pubblico fantastico accorso a sostenerci! 💛🖤 #NewVolleyAcademy #Pantere #SerieD #VolleyForli",
       media_url: "https://images.unsplash.com/photo-1612872087720-bb876e2e67d1?w=800&auto=format&fit=crop&q=80",
       media_type: "IMAGE",
-      permalink: "https://www.instagram.com/p/C-example1/",
+      permalink: "https://www.instagram.com/newvolleyacademy/",
       timestamp: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
       like_count: 142,
       comments_count: 18,
@@ -4878,7 +4920,7 @@ export function getInstagramPostsDefault(): InstagramPost[] {
       caption: "Concentrazione, passione e spirito di squadra. Pomeriggio di allenamento intenso per il settore giovanile al PalaNVA. Il futuro è qui! 🏐⚡️ #NVAfamily #VolleyLove #Minivolley #ForliVolley",
       media_url: "https://images.unsplash.com/photo-1547347298-4074fc3086f0?w=800&auto=format&fit=crop&q=80",
       media_type: "IMAGE",
-      permalink: "https://www.instagram.com/p/C-example2/",
+      permalink: "https://www.instagram.com/newvolleyacademy/",
       timestamp: new Date(Date.now() - 1000 * 60 * 60 * 42).toISOString(),
       like_count: 98,
       comments_count: 9,
@@ -4890,7 +4932,7 @@ export function getInstagramPostsDefault(): InstagramPost[] {
       caption: "Aperte le iscrizioni per i Summer Camp 2026! Una settimana di volley, tecnica individuale, tornei e tanto divertimento. Posti limitati, link in bio! ☀️🏐 #SummerCamp #Voltex #VolleySummer #NVA",
       media_url: "https://images.unsplash.com/photo-1571008887538-b36bb32f4571?w=800&auto=format&fit=crop&q=80",
       media_type: "IMAGE",
-      permalink: "https://www.instagram.com/p/C-example3/",
+      permalink: "https://www.instagram.com/newvolleyacademy/",
       timestamp: new Date(Date.now() - 1000 * 60 * 60 * 78).toISOString(),
       like_count: 185,
       comments_count: 24,
@@ -4902,7 +4944,7 @@ export function getInstagramPostsDefault(): InstagramPost[] {
       caption: "Momenti rubati dalla festa di inizio stagione. Essere una squadra significa lottare insieme su ogni pallone. Sempre forza Pantere! 🖤💛 #PantereForli #FIPAV #PallavoloRomagna",
       media_url: "https://images.unsplash.com/photo-1592656094267-764a45068526?w=800&auto=format&fit=crop&q=80",
       media_type: "IMAGE",
-      permalink: "https://www.instagram.com/p/C-example4/",
+      permalink: "https://www.instagram.com/newvolleyacademy/",
       timestamp: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(),
       like_count: 210,
       comments_count: 31,

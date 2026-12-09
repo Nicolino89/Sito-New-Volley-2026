@@ -527,7 +527,7 @@ export default function SponsorPage() {
                     <input
                       type="tel"
                       required
-                      placeholder="es. +39 333 1234567"
+                      placeholder="es. +39 351 321 0332"
                       value={formTelefono}
                       onChange={(e) => setFormTelefono(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-slate-900"
