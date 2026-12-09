@@ -34,7 +34,8 @@ import {
   MessageSquare,
   CheckCircle2,
   Eye,
-  Tag
+  Tag,
+  Star
 } from 'lucide-react';
 import { getAllPosterImages, getPromoStatus, isValidImageSrc } from '../utils/promoUtils';
 
@@ -342,6 +343,29 @@ export const EventShowcaseCard: React.FC<{ evento: EventoCampTorneo }> = ({ even
           <p className="text-xs sm:text-sm text-slate-600 font-inter leading-relaxed line-clamp-3">
             {evento.descrizione}
           </p>
+
+          {/* VIP & Giocatori Famosi Presenti Strip */}
+          {evento.vipOspiti && evento.vipOspiti.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-950 text-[#FFE600] text-[11px] font-mono font-bold shadow-xs">
+                <Star className="w-3.5 h-3.5 fill-[#FFE600]" />
+                <span>OSPITI VIP:</span>
+              </span>
+              {evento.vipOspiti.slice(0, 3).map((vip, vIdx) => (
+                <span key={vip.id || vIdx} className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300/80 text-zinc-900 px-2.5 py-1 rounded-xl text-xs font-bold">
+                  {vip.fotoUrl && (
+                    <img src={vip.fotoUrl} alt={vip.nome} className="w-5 h-5 rounded-full object-cover object-top border border-amber-400" />
+                  )}
+                  <span>{vip.nome}</span>
+                </span>
+              ))}
+              {evento.vipOspiti.length > 3 && (
+                <span className="text-[11px] font-mono text-amber-700 font-bold">
+                  +{evento.vipOspiti.length - 3} altri
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Feature Pills */}
           {features && features.length > 0 && (

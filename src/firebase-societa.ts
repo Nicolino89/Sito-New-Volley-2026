@@ -2834,6 +2834,18 @@ export interface FaqEvento {
   risposta: string;
 }
 
+export interface VipOspiteEvento {
+  id: string;
+  nome: string;
+  ruoloTitolo: string;
+  squadraClub?: string;
+  presenza?: string;
+  descrizione?: string;
+  fotoUrl: string;
+  fotoGallery?: string[];
+  inEvidenza?: boolean;
+}
+
 export interface TorneoSpecific {
   categoria: string;
   numeroSquadre: number;
@@ -2868,6 +2880,7 @@ export interface EventoCampTorneo {
   cosaNonIncluso?: string[];
   programmaGiornata?: ProgrammaTappaEvento[];
   faq?: FaqEvento[];
+  vipOspiti?: VipOspiteEvento[];
   ordine: number;
   idModuloCollegato?: string;
   linkIscrizione?: string;
@@ -3003,6 +3016,17 @@ export function mapToUnifiedEvento(data: any, id: string): EventoCampTorneo {
     cosaNonIncluso: cosaNonInclusoList,
     programmaGiornata: Array.isArray(data.programmaGiornata) ? data.programmaGiornata : [],
     faq: Array.isArray(data.faq) ? data.faq : [],
+    vipOspiti: Array.isArray(data.vipOspiti) ? data.vipOspiti.map((v: any, idx: number) => ({
+      id: v.id || `vip_${idx}`,
+      nome: v.nome || '',
+      ruoloTitolo: v.ruoloTitolo || '',
+      squadraClub: v.squadraClub || '',
+      presenza: v.presenza || '',
+      descrizione: v.descrizione || '',
+      fotoUrl: v.fotoUrl || '',
+      fotoGallery: Array.isArray(v.fotoGallery) ? v.fotoGallery.filter(Boolean) : [],
+      inEvidenza: Boolean(v.inEvidenza)
+    })) : [],
     promo: data.promo ? {
       attiva: Boolean(data.promo.attiva),
       titolo: data.promo.titolo || '',
@@ -3147,12 +3171,19 @@ export async function resolveEventMedia(evento: EventoCampTorneo): Promise<Event
     return resolved.filter(Boolean);
   };
 
-  const [locandinaUrl, pdfModuloCartaceoUrl, locandineExtra, fotoGallery, archivioFoto] = await Promise.all([
+  const [locandinaUrl, pdfModuloCartaceoUrl, locandineExtra, fotoGallery, archivioFoto, vipOspiti] = await Promise.all([
     evento.locandinaUrl ? loadDataUrlFromCampConfig(evento.locandinaUrl) : Promise.resolve(''),
     evento.pdfModuloCartaceoUrl ? loadDataUrlFromCampConfig(evento.pdfModuloCartaceoUrl) : Promise.resolve(''),
     resolveList(evento.locandineExtra),
     resolveList(evento.fotoGallery),
-    evento.archivio?.foto ? resolveList(evento.archivio.foto) : Promise.resolve([])
+    evento.archivio?.foto ? resolveList(evento.archivio.foto) : Promise.resolve([]),
+    Array.isArray(evento.vipOspiti) && evento.vipOspiti.length > 0
+      ? Promise.all(evento.vipOspiti.map(async v => ({
+          ...v,
+          fotoUrl: v.fotoUrl ? await loadDataUrlFromCampConfig(v.fotoUrl) : '',
+          fotoGallery: await resolveList(v.fotoGallery)
+        })))
+      : Promise.resolve([])
   ]);
 
   return {
@@ -3161,6 +3192,7 @@ export async function resolveEventMedia(evento: EventoCampTorneo): Promise<Event
     pdfModuloCartaceoUrl: pdfModuloCartaceoUrl || '',
     locandineExtra,
     fotoGallery,
+    vipOspiti,
     archivio: evento.archivio ? {
       ...evento.archivio,
       foto: archivioFoto.length > 0 ? archivioFoto : fotoGallery
@@ -3210,6 +3242,28 @@ async function offloadEventMediaIfNeeded(eventId: string, cleanData: any): Promi
             return saveDataUrlToCampConfig(`ev_arch_${eventId}_${i}_${u.length}`, u);
           }
           return u;
+        })
+      );
+    }
+
+    if (Array.isArray(cloned.vipOspiti)) {
+      cloned.vipOspiti = await Promise.all(
+        cloned.vipOspiti.map(async (v: any, vi: number) => {
+          const nextV = { ...v };
+          if (typeof nextV.fotoUrl === 'string' && nextV.fotoUrl.startsWith('data:')) {
+            nextV.fotoUrl = await saveDataUrlToCampConfig(`ev_vip_${eventId}_${vi}_${nextV.fotoUrl.length}`, nextV.fotoUrl);
+          }
+          if (Array.isArray(nextV.fotoGallery)) {
+            nextV.fotoGallery = await Promise.all(
+              nextV.fotoGallery.map(async (u: string, gi: number) => {
+                if (typeof u === 'string' && u.startsWith('data:')) {
+                  return saveDataUrlToCampConfig(`ev_vipgal_${eventId}_${vi}_${gi}_${u.length}`, u);
+                }
+                return u;
+              })
+            );
+          }
+          return nextV;
         })
       );
     }

@@ -31,13 +31,15 @@ import {
   Tag,
   XCircle,
   HelpCircle,
-  Info
+  Info,
+  Star
 } from 'lucide-react';
 import { getAllPosterImages, getPromoStatus } from '../utils/promoUtils';
 import { 
   db, 
   isDemoMode, 
-  EventoCampTorneo, 
+  EventoCampTorneo,
+  VipOspiteEvento,
   mapToUnifiedEvento, 
   getCampTorneiAll,
   openPdfDocument,
@@ -74,11 +76,15 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
   const [waTopic, setWaTopic] = useState<string>('Info generali e disponibilità posti');
   const [waAtleta, setWaAtleta] = useState<string>('');
   const [pastEditionPhotos, setPastEditionPhotos] = useState<string[]>([]);
+  const [selectedVipIdx, setSelectedVipIdx] = useState<number | null>(null);
+  const [selectedVipPhotoIdx, setSelectedVipPhotoIdx] = useState<number>(0);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setActivePosterIdx(0);
     setLightboxOpen(false);
+    setSelectedVipIdx(null);
+    setSelectedVipPhotoIdx(0);
   }, [id]);
 
   useEffect(() => {
@@ -540,6 +546,111 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
               )}
             </div>
 
+            {/* ⭐ VIP & GIOCATORI FAMOSI PRESENTI */}
+            {evento.vipOspiti && evento.vipOspiti.length > 0 && (
+              <div className="bg-gradient-to-br from-zinc-950 via-zinc-900 to-black rounded-3xl p-6 sm:p-9 shadow-xl border border-[#FFE600]/40 text-white space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-6 bg-[#FFE600] rounded-sm shadow-sm" />
+                    <div>
+                      <h3 className="text-xl sm:text-2xl font-black font-barlow uppercase tracking-tight text-white flex items-center gap-2">
+                        <Star className="w-5 h-5 fill-[#FFE600] text-[#FFE600]" />
+                        <span>VIP & Giocatori Famosi Presenti</span>
+                      </h3>
+                      <p className="text-xs text-zinc-400 font-inter mt-0.5">
+                        Clicca su una scheda per vedere biografia, palmarès e tutte le foto dell'ospite.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-[#FFE600]/15 border border-[#FFE600]/40 text-[#FFE600] text-[11px] font-mono font-bold uppercase">
+                    {evento.vipOspiti.length} {evento.vipOspiti.length === 1 ? 'Super Star' : 'Ospiti Speciali'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {evento.vipOspiti.map((vip, vIdx) => {
+                    const vipPhotos = [vip.fotoUrl, ...(vip.fotoGallery || [])].filter(Boolean);
+                    return (
+                      <button
+                        key={vip.id || vIdx}
+                        type="button"
+                        onClick={() => {
+                          setSelectedVipIdx(vIdx);
+                          setSelectedVipPhotoIdx(0);
+                        }}
+                        className="group text-left bg-zinc-900/90 hover:bg-zinc-900 border border-white/10 hover:border-[#FFE600]/70 rounded-2xl overflow-hidden shadow-lg hover:shadow-[#FFE600]/10 transition-all duration-300 flex flex-col cursor-pointer"
+                      >
+                        <div className="relative aspect-[4/3] w-full bg-zinc-950 overflow-hidden">
+                          {vip.fotoUrl ? (
+                            <img
+                              src={vip.fotoUrl}
+                              alt={vip.nome}
+                              className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-[#FFE600]">
+                              <Star className="w-10 h-10 fill-[#FFE600]/20 mb-2" />
+                              <span className="font-mono text-[10px] uppercase tracking-widest">VIP GUEST NVA</span>
+                            </div>
+                          )}
+                          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black via-black/60 to-transparent pointer-events-none" />
+
+                          {vip.inEvidenza && (
+                            <span className="absolute top-3 left-3 bg-[#FFE600] text-zinc-950 text-[10px] font-black font-mono px-2.5 py-1 rounded-lg uppercase shadow">
+                              ⭐ SUPER STAR
+                            </span>
+                          )}
+                          {vipPhotos.length > 1 && (
+                            <span className="absolute top-3 right-3 bg-black/75 backdrop-blur-md text-white text-[10px] font-mono font-bold px-2 py-1 rounded-lg border border-white/15 flex items-center gap-1">
+                              <Camera className="w-3 h-3 text-[#FFE600]" /> {vipPhotos.length}
+                            </span>
+                          )}
+
+                          <div className="absolute bottom-3 inset-x-4">
+                            <h4 className="text-xl font-black font-barlow uppercase tracking-wide text-white group-hover:text-[#FFE600] transition-colors truncate">
+                              {vip.nome}
+                            </h4>
+                            {vip.ruoloTitolo && (
+                              <p className="text-xs font-mono font-bold text-[#FFE600] truncate">
+                                {vip.ruoloTitolo}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                          <div className="space-y-1.5">
+                            {vip.squadraClub && (
+                              <p className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                                <Award className="w-3.5 h-3.5 text-[#FFE600] shrink-0" />
+                                <span className="truncate">{vip.squadraClub}</span>
+                              </p>
+                            )}
+                            {vip.presenza && (
+                              <p className="text-[11px] font-mono text-emerald-400 flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{vip.presenza}</span>
+                              </p>
+                            )}
+                            {vip.descrizione && (
+                              <p className="text-xs text-zinc-400 font-inter line-clamp-2 leading-relaxed pt-0.5">
+                                {vip.descrizione}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono font-bold text-[#FFE600] uppercase">
+                            <span>Apri Scheda & Foto</span>
+                            <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* COSA È INCLUSO & COSA NON È INCLUSO NELLA QUOTA */}
             {(cosaInclusoList.length > 0 || cosaNonInclusoList.length > 0) && (
               <div className="bg-white rounded-3xl p-6 sm:p-9 shadow-sm border border-slate-200 space-y-6">
@@ -991,6 +1102,167 @@ export default function EventoDetail({ societaInfo, eventId }: EventoDetailProps
           />
         </div>
       )}
+
+      {/* MODALE SCHEDA DETTAGLIATA VIP / GIOCATORE FAMOSO */}
+      {selectedVipIdx !== null && evento.vipOspiti && evento.vipOspiti[selectedVipIdx] && (() => {
+        const vip: VipOspiteEvento = evento.vipOspiti![selectedVipIdx];
+        const vipPhotos = [vip.fotoUrl, ...(vip.fotoGallery || [])].filter(Boolean);
+        const safeVipPhotoIdx = vipPhotos.length > 0 ? Math.min(selectedVipPhotoIdx, vipPhotos.length - 1) : 0;
+        const activeVipPhoto = vipPhotos[safeVipPhotoIdx] || '';
+
+        return (
+          <div
+            onClick={() => setSelectedVipIdx(null)}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-zinc-950 border border-[#FFE600]/40 rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl text-white max-h-[92vh] flex flex-col"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-zinc-900/90">
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 fill-[#FFE600] text-[#FFE600]" />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#FFE600]">
+                    Scheda VIP • Ospite Speciale
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {evento.vipOspiti!.length > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVipIdx((selectedVipIdx - 1 + evento.vipOspiti!.length) % evento.vipOspiti!.length);
+                          setSelectedVipPhotoIdx(0);
+                        }}
+                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer"
+                        title="Ospite precedente"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <span className="text-[11px] font-mono text-zinc-400 px-1">
+                        {selectedVipIdx + 1} / {evento.vipOspiti!.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVipIdx((selectedVipIdx + 1) % evento.vipOspiti!.length);
+                          setSelectedVipPhotoIdx(0);
+                        }}
+                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer"
+                        title="Ospite successivo"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedVipIdx(null)}
+                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-[#FFE600] text-zinc-300 hover:text-zinc-950 transition-colors cursor-pointer"
+                    aria-label="Chiudi scheda VIP"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-y-auto p-5 sm:p-7 grid grid-cols-1 md:grid-cols-5 gap-6">
+                {/* Foto e galleria VIP */}
+                <div className="md:col-span-2 space-y-2.5">
+                  <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center">
+                    {activeVipPhoto ? (
+                      <img src={activeVipPhoto} alt={vip.nome} className="w-full h-full object-cover object-top" />
+                    ) : (
+                      <Star className="w-12 h-12 text-[#FFE600]/40" />
+                    )}
+                    {vipPhotos.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVipPhotoIdx((safeVipPhotoIdx - 1 + vipPhotos.length) % vipPhotos.length)}
+                          className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/75 hover:bg-[#FFE600] text-white hover:text-zinc-950 p-1.5 rounded-full cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVipPhotoIdx((safeVipPhotoIdx + 1) % vipPhotos.length)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/75 hover:bg-[#FFE600] text-white hover:text-zinc-950 p-1.5 rounded-full cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {vipPhotos.length > 1 && (
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {vipPhotos.map((vp, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedVipPhotoIdx(idx)}
+                          className={`w-12 h-14 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
+                            idx === safeVipPhotoIdx ? 'border-[#FFE600]' : 'border-zinc-800 opacity-60 hover:opacity-100'
+                          }`}
+                        >
+                          <img src={vp} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover object-top" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Dettagli completi VIP */}
+                <div className="md:col-span-3 space-y-4">
+                  <div className="space-y-1.5">
+                    {vip.inEvidenza && (
+                      <span className="inline-block bg-[#FFE600] text-zinc-950 text-[10px] font-black font-mono px-2.5 py-0.5 rounded uppercase">
+                        ⭐ SUPER STAR VIP
+                      </span>
+                    )}
+                    <h3 className="text-3xl sm:text-4xl font-black font-barlow uppercase tracking-tight text-white leading-none">
+                      {vip.nome}
+                    </h3>
+                    {vip.ruoloTitolo && (
+                      <p className="text-sm font-mono font-bold text-[#FFE600]">
+                        {vip.ruoloTitolo}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {vip.squadraClub && (
+                      <div className="p-3 rounded-xl bg-zinc-900 border border-white/10 flex items-center gap-2.5 text-xs">
+                        <Award className="w-4 h-4 text-[#FFE600] shrink-0" />
+                        <span className="text-zinc-200 font-semibold">{vip.squadraClub}</span>
+                      </div>
+                    )}
+                    {vip.presenza && (
+                      <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-center gap-2.5 text-xs">
+                        <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span className="text-emerald-300 font-semibold">{vip.presenza}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {vip.descrizione && (
+                    <div className="p-4 rounded-2xl bg-zinc-900/70 border border-white/10 space-y-1.5">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold block">
+                        Profilo & Palmarès
+                      </span>
+                      <p className="text-xs sm:text-sm text-zinc-200 font-inter leading-relaxed whitespace-pre-line">
+                        {vip.descrizione}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

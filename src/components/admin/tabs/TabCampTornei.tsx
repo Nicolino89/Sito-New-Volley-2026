@@ -29,13 +29,17 @@ import {
   Check,
   XCircle,
   HelpCircle,
-  ImagePlus
+  ImagePlus,
+  Star
 } from 'lucide-react';
 import { 
   db, 
   isDemoMode, 
   EventoCampTorneo,
+  VipOspiteEvento,
+  OspiteIllustre,
   getCampTorneiAll,
+  getOspitiIllustriAll,
   addCampTorneo,
   updateCampTorneo,
   deleteCampTorneo,
@@ -65,6 +69,19 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
   const [uploadingPosters, setUploadingPosters] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<{ current: number; total: number } | null>(null);
   const [nuovaGalleryUrl, setNuovaGalleryUrl] = useState('');
+  const [ospitiHallOfFame, setOspitiHallOfFame] = useState<OspiteIllustre[]>([]);
+  const [uploadingVipPhoto, setUploadingVipPhoto] = useState(false);
+  const [editingVipIdx, setEditingVipIdx] = useState<number | null>(null);
+  const [vipDraft, setVipDraft] = useState<Omit<VipOspiteEvento, 'id'>>({
+    nome: '',
+    ruoloTitolo: '',
+    squadraClub: '',
+    presenza: '',
+    descrizione: '',
+    fotoUrl: '',
+    fotoGallery: [],
+    inEvidenza: true
+  });
 
   const uploadCompressedEventImage = async (file: File, preset: ImagePreset, storagePath: string): Promise<string> => {
     try {
@@ -102,6 +119,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     cosaNonIncluso: [],
     programmaGiornata: [],
     faq: [],
+    vipOspiti: [],
     promo: {
       attiva: false,
       titolo: '',
@@ -163,6 +181,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       }
 
       setEventiList(data);
+      getOspitiIllustriAll().then(o => setOspitiHallOfFame(o || [])).catch(() => {});
     } catch (e) {
       console.error(e);
       showToast("Errore nel caricamento camp & tornei.", "error");
@@ -184,6 +203,17 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     setNuovaTappaAttivita('');
     setNuovaFaqDomanda('');
     setNuovaFaqRisposta('');
+    setEditingVipIdx(null);
+    setVipDraft({
+      nome: '',
+      ruoloTitolo: '',
+      squadraClub: '',
+      presenza: '',
+      descrizione: '',
+      fotoUrl: '',
+      fotoGallery: [],
+      inEvidenza: true
+    });
     setSaveError(null);
   };
 
@@ -231,6 +261,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
       cosaNonIncluso: existingNonIncluso,
       programmaGiornata: Array.isArray(item.programmaGiornata) ? item.programmaGiornata : [],
       faq: Array.isArray(item.faq) ? item.faq : [],
+      vipOspiti: Array.isArray(item.vipOspiti) ? item.vipOspiti : [],
       promo: item.promo ? {
         attiva: Boolean(item.promo.attiva),
         titolo: item.promo.titolo || '',
@@ -286,6 +317,20 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
     try {
       const cleanNonIncluso = (eventForm.cosaNonIncluso || []).map(s => s.trim()).filter(Boolean);
       const cleanOffriamo = (eventForm.camp?.cosaCOffriamo || []).map(s => s.trim()).filter(Boolean);
+      let currentVips = [...(eventForm.vipOspiti || [])];
+      if (vipDraft.nome.trim()) {
+        const autoItem: VipOspiteEvento = {
+          id: editingVipIdx !== null && currentVips[editingVipIdx] ? currentVips[editingVipIdx].id : `vip_${Date.now()}`,
+          ...vipDraft,
+          nome: vipDraft.nome.trim()
+        };
+        if (editingVipIdx !== null) {
+          currentVips[editingVipIdx] = autoItem;
+        } else {
+          currentVips.push(autoItem);
+        }
+      }
+      const cleanVips = currentVips.filter(v => v.nome && v.nome.trim().length > 0);
 
       const payload: Omit<EventoCampTorneo, 'id'> = {
         ...eventForm,
@@ -298,6 +343,7 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
         cosaNonIncluso: cleanNonIncluso,
         programmaGiornata: (eventForm.programmaGiornata || []).filter(p => p.orario.trim() || p.attivita.trim()),
         faq: (eventForm.faq || []).filter(f => f.domanda.trim() && f.risposta.trim()),
+        vipOspiti: cleanVips,
         camp: eventForm.camp ? {
           ...eventForm.camp,
           cosaCOffriamo: cleanOffriamo,
@@ -430,6 +476,11 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                         {item.promo?.attiva && (
                           <span className="bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[10px] px-2 py-0.5 rounded uppercase">
                             🔥 Promo
+                          </span>
+                        )}
+                        {item.vipOspiti && item.vipOspiti.length > 0 && (
+                          <span className="bg-purple-100 text-purple-800 border border-purple-300 font-bold text-[10px] px-2 py-0.5 rounded uppercase">
+                            ⭐ {item.vipOspiti.length} VIP
                           </span>
                         )}
                       </div>
@@ -1624,6 +1675,352 @@ export default function TabCampTornei({ showToast, caricaFileSuStorage }: TabCam
                           className="px-3 py-1.5 bg-zinc-900 hover:bg-black text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
                         >
                           + FAQ
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* VIP & GIOCATORI FAMOSI PRESENTI */}
+                <div className="space-y-4 sm:col-span-2 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black text-white border border-amber-400/50 rounded-2xl p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                    <div>
+                      <label className="text-[#FFE600] text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                        <Star className="w-4 h-4 fill-[#FFE600] text-[#FFE600]" />
+                        <span>VIP & Giocatori Famosi Presenti ({(eventForm.vipOspiti || []).length})</span>
+                      </label>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        Aggiungi schede complete con foto, ruolo/palmarès e bio per campioni e super star presenti all'evento.
+                      </p>
+                    </div>
+
+                    {ospitiHallOfFame.length > 0 && (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const ospId = e.target.value;
+                          if (!ospId) return;
+                          const osp = ospitiHallOfFame.find(x => x.id === ospId);
+                          if (!osp) return;
+                          const extraImgs = Array.isArray(osp.fotoGallery) ? osp.fotoGallery.filter(Boolean) : [];
+                          const imported: VipOspiteEvento = {
+                            id: `vip_${Date.now()}`,
+                            nome: osp.nome,
+                            ruoloTitolo: osp.ruoloTitolo || 'Ospite Speciale VIP',
+                            squadraClub: osp.testoPassaggio || '',
+                            presenza: osp.occasione || '',
+                            descrizione: osp.descrizione || osp.testoIspirazione || '',
+                            fotoUrl: osp.fotoUrl || extraImgs[0] || '',
+                            fotoGallery: extraImgs,
+                            inEvidenza: true
+                          };
+                          setEventForm(prev => ({
+                            ...prev,
+                            vipOspiti: [...(prev.vipOspiti || []), imported]
+                          }));
+                          showToast(`${osp.nome} importato/a dal Muro dei Famosi!`, "success");
+                        }}
+                        className="bg-zinc-900 border border-[#FFE600]/40 text-[#FFE600] rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer"
+                      >
+                        <option value="">⭐ Importa dal Muro dei Famosi...</option>
+                        {ospitiHallOfFame.map(o => (
+                          <option key={o.id} value={o.id}>
+                            {o.nome} {o.ruoloTitolo ? `(${o.ruoloTitolo})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {/* Elenco Schede VIP già inserite */}
+                  {(eventForm.vipOspiti || []).length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(eventForm.vipOspiti || []).map((vip, vIdx) => (
+                        <div key={vip.id || vIdx} className="bg-zinc-900/90 border border-white/10 rounded-2xl p-3 flex gap-3 items-start">
+                          <div className="w-16 h-20 rounded-xl overflow-hidden bg-zinc-800 border border-amber-400/30 shrink-0 flex items-center justify-center">
+                            {vip.fotoUrl ? (
+                              <img src={vip.fotoUrl} alt={vip.nome} className="w-full h-full object-cover object-top" />
+                            ) : (
+                              <Star className="w-6 h-6 text-[#FFE600]" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <h5 className="font-bold text-white text-xs truncate">{vip.nome}</h5>
+                              {vip.inEvidenza && (
+                                <span className="text-[9px] bg-[#FFE600] text-zinc-950 font-black px-1.5 py-0.5 rounded uppercase shrink-0">TOP</span>
+                              )}
+                            </div>
+                            {vip.ruoloTitolo && (
+                              <p className="text-[10.5px] font-semibold text-[#FFE600] truncate">{vip.ruoloTitolo}</p>
+                            )}
+                            {vip.squadraClub && (
+                              <p className="text-[10px] text-zinc-400 truncate">{vip.squadraClub}</p>
+                            )}
+                            <div className="flex items-center gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                disabled={vIdx === 0}
+                                onClick={() => {
+                                  const next = [...(eventForm.vipOspiti || [])];
+                                  [next[vIdx - 1], next[vIdx]] = [next[vIdx], next[vIdx - 1]];
+                                  setEventForm(prev => ({ ...prev, vipOspiti: next }));
+                                }}
+                                className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 disabled:opacity-30 cursor-pointer"
+                                title="Sposta prima"
+                              >
+                                <ChevronLeft className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={vIdx === (eventForm.vipOspiti?.length || 0) - 1}
+                                onClick={() => {
+                                  const next = [...(eventForm.vipOspiti || [])];
+                                  [next[vIdx + 1], next[vIdx]] = [next[vIdx], next[vIdx + 1]];
+                                  setEventForm(prev => ({ ...prev, vipOspiti: next }));
+                                }}
+                                className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 disabled:opacity-30 cursor-pointer"
+                                title="Sposta dopo"
+                              >
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingVipIdx(vIdx);
+                                  setVipDraft({
+                                    nome: vip.nome || '',
+                                    ruoloTitolo: vip.ruoloTitolo || '',
+                                    squadraClub: vip.squadraClub || '',
+                                    presenza: vip.presenza || '',
+                                    descrizione: vip.descrizione || '',
+                                    fotoUrl: vip.fotoUrl || '',
+                                    fotoGallery: Array.isArray(vip.fotoGallery) ? vip.fotoGallery : [],
+                                    inEvidenza: Boolean(vip.inEvidenza)
+                                  });
+                                }}
+                                className="px-2 py-1 rounded bg-amber-400/20 hover:bg-amber-400/30 text-[#FFE600] text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                              >
+                                <Edit3 className="w-3 h-3" /> Modifica
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (editingVipIdx === vIdx) setEditingVipIdx(null);
+                                  setEventForm(prev => ({
+                                    ...prev,
+                                    vipOspiti: (prev.vipOspiti || []).filter((_, i) => i !== vIdx)
+                                  }));
+                                }}
+                                className="p-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 cursor-pointer ml-auto"
+                                title="Rimuovi VIP"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Form Aggiungi / Modifica Singola Scheda VIP */}
+                  <div className="bg-zinc-900/70 border border-white/15 rounded-2xl p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-200">
+                        {editingVipIdx !== null ? `Modifica Scheda VIP: ${vipDraft.nome}` : '+ Aggiungi Nuovo VIP / Giocatore Famoso'}
+                      </span>
+                      {editingVipIdx !== null && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingVipIdx(null);
+                            setVipDraft({ nome: '', ruoloTitolo: '', squadraClub: '', presenza: '', descrizione: '', fotoUrl: '', fotoGallery: [], inEvidenza: true });
+                          }}
+                          className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
+                        >
+                          Annulla modifica
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        placeholder="Nome e Cognome * (es. Caterina Bosetti)"
+                        value={vipDraft.nome}
+                        onChange={e => setVipDraft(d => ({ ...d, nome: e.target.value }))}
+                        className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500 font-semibold"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Titolo / Riconoscimento (es. Campionessa Olimpica)"
+                        value={vipDraft.ruoloTitolo}
+                        onChange={e => setVipDraft(d => ({ ...d, ruoloTitolo: e.target.value }))}
+                        className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Ruolo & Club (es. Schiacciatrice • Nazionale Italiana)"
+                        value={vipDraft.squadraClub || ''}
+                        onChange={e => setVipDraft(d => ({ ...d, squadraClub: e.target.value }))}
+                        className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Quando è presente / Attività (es. Tutta la settimana in campo)"
+                        value={vipDraft.presenza || ''}
+                        onChange={e => setVipDraft(d => ({ ...d, presenza: e.target.value }))}
+                        className="bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                      />
+                      <textarea
+                        rows={2}
+                        placeholder="Bio, palmarès o presentazione atleta per ragazzi e famiglie..."
+                        value={vipDraft.descrizione || ''}
+                        onChange={e => setVipDraft(d => ({ ...d, descrizione: e.target.value }))}
+                        className="sm:col-span-2 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                      />
+
+                      {/* Foto Principale + Foto Extra del VIP */}
+                      <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-1">
+                        {vipDraft.fotoUrl && (
+                          <div className="relative w-12 h-14 rounded-lg overflow-hidden border border-[#FFE600]/60 bg-zinc-950 shrink-0">
+                            <img src={vipDraft.fotoUrl} alt="Foto VIP" className="w-full h-full object-cover object-top" />
+                            <button
+                              type="button"
+                              onClick={() => setVipDraft(d => ({ ...d, fotoUrl: '' }))}
+                              className="absolute top-0 right-0 bg-red-600 text-white p-0.5 rounded-bl cursor-pointer"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        )}
+                        <label className="bg-[#FFE600] hover:bg-yellow-400 text-zinc-950 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+                          {uploadingVipPhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                          <span>{vipDraft.fotoUrl ? 'Cambia Foto VIP' : 'Carica Foto VIP'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setUploadingVipPhoto(true);
+                              try {
+                                const url = await uploadCompressedEventImage(file, IMAGE_PRESETS.ATLETA, `eventi/vip_${Date.now()}.webp`);
+                                setVipDraft(d => ({ ...d, fotoUrl: url }));
+                                showToast("Foto VIP caricata!", "success");
+                              } catch {
+                                showToast("Errore caricamento foto VIP.", "error");
+                              } finally {
+                                setUploadingVipPhoto(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+
+                        <label className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 border border-zinc-700">
+                          <ImagePlus className="w-3.5 h-3.5 text-[#FFE600]" />
+                          <span>+ Altre Foto ({(vipDraft.fotoGallery || []).length})</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={async (e) => {
+                              const files = Array.from(e.target.files || []) as File[];
+                              if (files.length === 0) return;
+                              setUploadingVipPhoto(true);
+                              const urls: string[] = [];
+                              for (let i = 0; i < files.length; i++) {
+                                try {
+                                  const u = await uploadCompressedEventImage(files[i], IMAGE_PRESETS.CAROSELLO, `eventi/vipgal_${Date.now()}_${i}.webp`);
+                                  if (u) urls.push(u);
+                                } catch {}
+                              }
+                              if (urls.length > 0) {
+                                setVipDraft(d => ({ ...d, fotoGallery: [...(d.fotoGallery || []), ...urls] }));
+                                showToast(`${urls.length} foto aggiunte alla scheda VIP!`, "success");
+                              }
+                              setUploadingVipPhoto(false);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+
+                        <input
+                          type="text"
+                          placeholder="Oppure incolla URL foto (https://...)"
+                          value={vipDraft.fotoUrl}
+                          onChange={e => setVipDraft(d => ({ ...d, fotoUrl: e.target.value }))}
+                          className="flex-1 min-w-[160px] bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                        />
+
+                        <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer ml-auto">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(vipDraft.inEvidenza)}
+                            onChange={e => setVipDraft(d => ({ ...d, inEvidenza: e.target.checked }))}
+                            className="accent-[#FFE600] w-3.5 h-3.5"
+                          />
+                          <span>Top Guest</span>
+                        </label>
+                      </div>
+
+                      {(vipDraft.fotoGallery || []).length > 0 && (
+                        <div className="sm:col-span-2 flex flex-wrap gap-2 pt-1">
+                          {(vipDraft.fotoGallery || []).map((fg, fIdx) => (
+                            <div key={fIdx} className="relative w-14 h-12 rounded-lg overflow-hidden border border-zinc-700 bg-zinc-950">
+                              <img src={fg} alt={`VIP extra ${fIdx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => setVipDraft(d => ({
+                                  ...d,
+                                  fotoGallery: (d.fotoGallery || []).filter((_, i) => i !== fIdx)
+                                }))}
+                                className="absolute top-0 right-0 bg-red-600 text-white p-0.5 rounded-bl cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="sm:col-span-2 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!vipDraft.nome.trim() || uploadingVipPhoto}
+                          onClick={() => {
+                            if (!vipDraft.nome.trim()) {
+                              showToast("Inserisci almeno il nome del VIP!", "error");
+                              return;
+                            }
+                            const nextItem: VipOspiteEvento = {
+                              id: editingVipIdx !== null && eventForm.vipOspiti?.[editingVipIdx]
+                                ? eventForm.vipOspiti[editingVipIdx].id
+                                : `vip_${Date.now()}`,
+                              ...vipDraft,
+                              nome: vipDraft.nome.trim()
+                            };
+                            setEventForm(prev => {
+                              const list = [...(prev.vipOspiti || [])];
+                              if (editingVipIdx !== null && editingVipIdx < list.length) {
+                                list[editingVipIdx] = nextItem;
+                              } else {
+                                list.push(nextItem);
+                              }
+                              return { ...prev, vipOspiti: list };
+                            });
+                            setEditingVipIdx(null);
+                            setVipDraft({ nome: '', ruoloTitolo: '', squadraClub: '', presenza: '', descrizione: '', fotoUrl: '', fotoGallery: [], inEvidenza: true });
+                            showToast("Scheda VIP aggiunta! Ricorda di cliccare Salva Modifiche.", "success");
+                          }}
+                          className="bg-[#FFE600] hover:bg-yellow-400 disabled:opacity-40 text-zinc-950 font-black px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{editingVipIdx !== null ? 'Aggiorna Scheda VIP' : 'Aggiungi Scheda VIP'}</span>
                         </button>
                       </div>
                     </div>
