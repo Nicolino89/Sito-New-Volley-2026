@@ -225,11 +225,21 @@ export function parseCsiHtml(
   const classifica: RigaClassifica[] = [];
   const teamLogosMap: Record<string, string> = {};
 
-  // 1. Auto-detect exact CSI page URL if present in navigation link
+  // 1. Auto-detect exact CSI page URL (canonical / og:url first, then girone navigation link)
   let detectedUrl: string | undefined = undefined;
-  const urlMatch = html.match(/href=["'](\/[^"']*\/[A-Z0-9]+\/\?j=[^"']+)["'][^>]*>([^<]+)<\/a>/i);
-  if (urlMatch) {
-    detectedUrl = `https://live.centrosportivoitaliano.it${urlMatch[1]}`;
+  const canonicalMatch =
+    html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i);
+  if (canonicalMatch?.[1]) {
+    const rawHref = canonicalMatch[1].replace(/^\[[^\]]*\]\(([^)]+)\)$/, '$1').trim();
+    if (rawHref.startsWith('http')) detectedUrl = rawHref;
+  }
+  if (!detectedUrl) {
+    const urlMatch = html.match(/href=["'](\/[^"']*\/C\d+\/G\d+[^"']*)["']/i);
+    if (urlMatch?.[1]) {
+      const cleanPath = urlMatch[1].replace(/^\[([^\]]+)\]\([^)]+\)$/, '$1');
+      detectedUrl = `https://live.centrosportivoitaliano.it${cleanPath}`;
+    }
   }
 
   // Helper to extract CSI venue
@@ -246,8 +256,9 @@ export function parseCsiHtml(
     return m ? m[1].trim() : undefined;
   };
 
-  // 2. PARSE STANDINGS TABLE
-  const tableStart = html.indexOf('<table');
+  // 2. PARSE STANDINGS TABLE (supporta celle HTML5 senza chiusura </td> come da output CSI Live)
+  const standingsCardIdx = html.indexOf('id="cardclassifica"');
+  const tableStart = html.indexOf('<table', standingsCardIdx !== -1 ? standingsCardIdx : 0);
   if (tableStart !== -1) {
     const tableEnd = html.indexOf('</table>', tableStart);
     const tableHtml = html.slice(tableStart, tableEnd !== -1 ? tableEnd + 8 : undefined);
@@ -256,8 +267,11 @@ export function parseCsiHtml(
     for (const tr of trMatches) {
       if (tr.includes('<th')) continue; // Skip header
 
-      const posMatch = tr.match(/class=["']sticky-col pos-col position["']>(\d+)/i) || tr.match(/<td[^>]*>(\d+)<\/td>/i);
-      const pos = posMatch ? parseInt(posMatch[1], 10) : 0;
+      const posCellMatch =
+        tr.match(/<td\b[^>]*class=["'][^"']*pos-col[^"']*["'][^>]*>([\s\S]*?)(?=<td\b|<\/tr>|<\/tbody>|<\/table>|$)/i) ||
+        tr.match(/<td[^>]*>([\s\S]*?)(?=<td\b|<\/td>|<\/tr>|<\/tbody>|<\/table>|$)/i);
+      const posText = posCellMatch ? posCellMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+      const pos = parseInt(posText.match(/\d+/)?.[0] || '0', 10) || 0;
 
       const logoMatch = tr.match(/<img[^>]+src=["']([^"']+)["']/i);
       const logo = logoMatch ? logoMatch[1] : '';
@@ -270,8 +284,10 @@ export function parseCsiHtml(
         teamLogosMap[rawName.toUpperCase()] = logo;
       }
 
-      const tdStats = tr.match(/<td class=["']stats-cell[^>]*>([\s\S]*?)<\/td>/gi) || [];
-      const statValues = tdStats.map(td => td.replace(/<[^>]+>/g, '').trim());
+      const tdStats = Array.from(
+        tr.matchAll(/<td\b[^>]*class=["'][^"']*stats-cell[^"']*["'][^>]*>([\s\S]*?)(?=<td\b|<\/tr>|<\/tbody>|<\/table>|$)/gi)
+      ).map(m => m[1]);
+      const statValues = tdStats.map(td => cleanString(td.replace(/<[^>]+>/g, ' ')));
 
       const punti = parseInt(statValues[0] || '0', 10) || 0;
       const giocate = parseInt(statValues[1] || '0', 10) || 0;
@@ -318,7 +334,7 @@ export function parseCsiHtml(
   let matchCounter = 1;
   for (let i = 0; i < sections.length; i++) {
     const cur = sections[i];
-    const nxt = sections[i + 1] ? sections[i + 1].index : (tableStart !== -1 ? tableStart : html.length);
+    const nxt = sections[i + 1] ? sections[i + 1].index : (tableStart > cur.index ? tableStart : html.length);
     const chunk = html.slice(cur.index, nxt);
 
     const isRitorno = cur.title.toLowerCase().includes('ritorno');
@@ -339,7 +355,9 @@ export function parseCsiHtml(
       const isAway = isMatchMyTeam(awayTeam);
 
       if (isHome || isAway) {
-        const dateMatch = card.match(/<span>(\d{2}\/\d{2}\/\d{2,4})<\/span>\s*<span[^>]*>(\d{1,2}:\d{2})<\/span>/i);
+        const dateMatch = card.match(
+          /<span[^>]*>(?:\s*<[^>]+>)*\s*(\d{2}\/\d{2}\/\d{2,4})\s*(?:<\/[^>]+>\s*)*<\/span>\s*<span[^>]*>(?:\s*<[^>]+>)*\s*(\d{1,2}:\d{2})\s*(?:<\/[^>]+>\s*)*<\/span>/i
+        );
         const data = dateMatch ? dateMatch[1] : '';
         const ora = dateMatch ? dateMatch[2] : '';
 
