@@ -39,7 +39,26 @@ import {
   cleanTeamDisplayName
 } from '../../../firebase-societa';
 import TeamLogoBadge from '../../TeamLogoBadge';
-import { scrapeFipavFullData, parseFipavHtml, sanitizeLuogoDisplay, mergePartite } from '../../../utils/fipavScraper';
+import { scrapeFipavFullData, parseFipavHtml, sanitizeLuogoDisplay, mergePartite, computeFipavSyncDiff, FipavSyncDiff } from '../../../utils/fipavScraper';
+
+interface PendingSyncPreview {
+  mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE';
+  sourceLabel: string;
+  nextClassifica: RigaClassifica[];
+  nextPartite: PartitaCampionato[];
+  detectedUrl?: string;
+  detectedPortaleName: string;
+  targetTipoClassifica: 'FIPAV_SYNC' | 'LINK_ESTERNO' | 'DISABILITATA';
+  diff: FipavSyncDiff;
+}
+
+interface LastSyncReport {
+  teamId: string;
+  teamName: string;
+  modeLabel: string;
+  timestamp: string;
+  diff: FipavSyncDiff;
+}
 
 
 interface TabGareFipavProps {
@@ -93,12 +112,15 @@ export default function TabGareFipav({
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [isImportingHtml, setIsImportingHtml] = useState(false);
   const [isDragOverSource, setIsDragOverSource] = useState(false);
+  const [pendingPreview, setPendingPreview] = useState<PendingSyncPreview | null>(null);
+  const [lastSyncReport, setLastSyncReport] = useState<LastSyncReport | null>(null);
 
   const closePasteModal = () => {
     setShowHtmlPaste(false);
     setPastedHtml('');
     setUploadedFileName(null);
     setIsDragOverSource(false);
+    setPendingPreview(null);
   };
 
   const handleLoadSourceFile = async (file: File) => {
@@ -149,6 +171,7 @@ export default function TabGareFipav({
       setTipoClassifica(tc);
       setLinkEsterno((activeTeam as any).link_esterno_classifica || activeTeam.fipav_url || '');
       setNomePortaleEsterno((activeTeam as any).nome_portale_esterno || 'Portale Ufficiale FIPAV / CSI');
+      setPendingPreview(null);
     }
   }, [activeTeam?.id]);
 
@@ -186,141 +209,106 @@ export default function TabGareFipav({
     }
   };
 
-  // Handle 1-Click FIPAV Scraping & Auto-Population
-  const handleSyncFipav = async () => {
-    if (!fipavUrl || !fipavUrl.startsWith('http')) {
-      showToast("Inserisci un URL valido che inizi con http:// o https://", "error");
-      return;
-    }
-
-    try {
-      setIsSyncing(true);
-      showToast(`Sincronizzazione in corso per ${activeTeam.nome_squadra}...`, "info");
-      
-      const res = await scrapeFipavFullData(fipavUrl, activeTeam.nome_squadra, squadraFipavUfficiale);
-      
-      const newClassifica = res.classifica.length > 0 ? res.classifica : classifica;
-      const mergedPartite = mergePartite(partite, res.partite);
-
-      setClassifica(newClassifica);
-      setPartite(mergedPartite);
-
-      // Auto-save immediately to database
-      await updateSquadraFipavData(activeTeam.id, {
-        fipav_url: fipavUrl,
-        nome_visualizzato_gare: nomeVisualizzatoGare || activeTeam.nome_squadra,
-        squadra_fipav_ufficiale: squadraFipavUfficiale,
-        classifica: newClassifica,
-        partite: mergedPartite,
-        tipo_classifica: 'FIPAV_SYNC',
-        link_esterno_classifica: fipavUrl
-      } as any);
-
-      // Aggiorna anche la Prossima Gara sulla Homepage con la prima non disputata
-      const upcoming = mergedPartite.find(p => !p.terminata);
-      if (upcoming && activeTeam.nome_squadra.toLowerCase().includes('serie d')) {
-        const isMaschile = getGenereSquadra(activeTeam) === 'M';
-        await updateProssimaGara({
-          id: isMaschile ? 'serie_d_maschile' : 'serie_d_femminile',
-          categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
-          avversario: upcoming.avversario,
-          data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
-          link_mappa: upcoming.link_mappa || '',
-          giornata: upcoming.giornata,
-          casa: upcoming.casa,
-          punti_nva: null,
-          punti_avversario: null,
-          logo_avversario: upcoming.logo_avversario || getKnownTeamLogo(upcoming.avversario) || '',
-          logo_casa: upcoming.casa ? OFFICIAL_NVA_LOGO : (upcoming.logo_casa || upcoming.logo_avversario || getKnownTeamLogo(upcoming.avversario) || ''),
-          logo_nva: OFFICIAL_NVA_LOGO
-        });
-      }
-
-      await loadAllData();
-      showToast(`Classifica (${newClassifica.length} squadre) e Calendario (${mergedPartite.length} gare) sincronizzati proteggendo i risultati esistenti!`, "success");
-    } catch (err: any) {
-      console.error(err);
-      showToast(err.message || "Errore durante la sincronizzazione da FIPAV.", "error");
-    } finally {
-      setIsSyncing(false);
-    }
+  const getModeLabel = (mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE') => {
+    if (mode === 'ONLY_GARE') return 'Solo Gare';
+    if (mode === 'ONLY_CLASSIFICA') return 'Solo Classifica';
+    return 'Aggiorna Tutto';
   };
 
+  // Prepara l'anteprima diff prima di scrivere su Firestore
+  const prepareSyncPreview = (params: {
+    mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE';
+    sourceLabel: string;
+    parsedClassifica: RigaClassifica[];
+    parsedPartite: PartitaCampionato[];
+    detectedUrl?: string;
+  }) => {
+    const { mode, sourceLabel, parsedClassifica, parsedPartite, detectedUrl } = params;
 
-  // Handle Pasted HTML / Source Extraction
-  const handleImportPastedHtml = async (mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE' = 'ALL') => {
-    if (isImportingHtml) return;
-    if (!pastedHtml.trim()) {
-      showToast("Incolla prima il codice sorgente o carica il file della pagina FIPAV o CSI.", "error");
-      return;
+    if (detectedUrl) {
+      if (!fipavUrl) setFipavUrl(detectedUrl);
+      if (!linkEsterno) setLinkEsterno(detectedUrl);
+      if (detectedUrl.includes('centrosportivoitaliano.it')) {
+        setNomePortaleEsterno('Portale Ufficiale CSI Live');
+      }
     }
+
+    const detectedPortaleName = detectedUrl?.includes('centrosportivoitaliano.it')
+      ? 'Portale Ufficiale CSI Live'
+      : ((activeTeam as any).nome_portale_esterno || nomePortaleEsterno || 'Portale Ufficiale FIPAV / CSI');
+
+    const nextPartite = mode === 'ONLY_CLASSIFICA'
+      ? (partite || [])
+      : mergePartite(partite, parsedPartite);
+
+    const nextClassifica = mode === 'ONLY_GARE'
+      ? (activeTeam.classifica || classifica || [])
+      : (parsedClassifica.length > 0 ? parsedClassifica : classifica);
+
+    const currentTipo = (activeTeam as any).tipo_classifica || tipoClassifica;
+    const targetTipoClassifica: 'FIPAV_SYNC' | 'LINK_ESTERNO' | 'DISABILITATA' =
+      mode === 'ONLY_GARE'
+        ? ((activeTeam as any).tipo_classifica || tipoClassifica || 'LINK_ESTERNO')
+        : mode === 'ONLY_CLASSIFICA'
+          ? 'FIPAV_SYNC'
+          : ((currentTipo === 'LINK_ESTERNO' || currentTipo === 'DISABILITATA') ? currentTipo : 'FIPAV_SYNC');
+
+    const diff = computeFipavSyncDiff({
+      mode,
+      prevPartite: partite || [],
+      nextPartite,
+      prevClassifica: classifica || [],
+      nextClassifica,
+      parsedMatchesCount: parsedPartite.length,
+      parsedStandingsCount: parsedClassifica.length,
+      officialTeamName: squadraFipavUfficiale
+    });
+
+    setPendingPreview({
+      mode,
+      sourceLabel,
+      nextClassifica,
+      nextPartite,
+      detectedUrl,
+      detectedPortaleName,
+      targetTipoClassifica,
+      diff
+    });
+    setShowHtmlPaste(true);
+  };
+
+  // Applica definitivamente la sincronizzazione confermata su Firestore
+  const handleConfirmSyncPreview = async () => {
+    if (!pendingPreview || !activeTeam || isImportingHtml) return;
+    const {
+      mode,
+      nextClassifica,
+      nextPartite,
+      detectedUrl,
+      detectedPortaleName,
+      targetTipoClassifica,
+      diff
+    } = pendingPreview;
+
     try {
       setIsImportingHtml(true);
-      const res = parseFipavHtml(pastedHtml, activeTeam.nome_squadra, squadraFipavUfficiale);
-      if (res.classifica.length === 0 && res.partite.length === 0) {
-        showToast("Nessun dato riconosciuto nel testo incollato. Assicurati di copiare la pagina o la tabella del campionato (FIPAV o CSI).", "error");
-        return;
-      }
 
-      // Auto-populate external URL if detected from HTML and currently empty
-      if (res.detectedUrl) {
-        if (!fipavUrl) setFipavUrl(res.detectedUrl);
-        if (!linkEsterno) setLinkEsterno(res.detectedUrl);
-        if (res.detectedUrl.includes('centrosportivoitaliano.it')) {
-          setNomePortaleEsterno('Portale Ufficiale CSI Live');
-        }
-      }
+      if (mode !== 'ONLY_CLASSIFICA') setPartite(nextPartite);
+      if (mode !== 'ONLY_GARE') setClassifica(nextClassifica);
 
-      const detectedPortaleName = res.detectedUrl?.includes('centrosportivoitaliano.it') 
-        ? 'Portale Ufficiale CSI Live' 
-        : ((activeTeam as any).nome_portale_esterno || nomePortaleEsterno || 'Portale Ufficiale FIPAV / CSI');
+      await updateSquadraFipavData(activeTeam.id, {
+        fipav_url: fipavUrl || detectedUrl || activeTeam.fipav_url,
+        nome_visualizzato_gare: nomeVisualizzatoGare || activeTeam.nome_squadra,
+        squadra_fipav_ufficiale: squadraFipavUfficiale,
+        classifica: nextClassifica,
+        partite: nextPartite,
+        tipo_classifica: targetTipoClassifica,
+        link_esterno_classifica: linkEsterno || fipavUrl || detectedUrl || activeTeam.fipav_url,
+        nome_portale_esterno: detectedPortaleName
+      } as any);
 
-      if (mode === 'ONLY_GARE') {
-        if (res.partite.length === 0) {
-          showToast("Nessuna gara trovata nel testo incollato. Se vuoi aggiornare la classifica, usa 'Aggiorna Solo Classifica'.", "error");
-          return;
-        }
-
-        const mergedPartite = mergePartite(partite, res.partite);
-        setPartite(mergedPartite);
-
-        await updateSquadraFipavData(activeTeam.id, {
-          fipav_url: fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-          nome_visualizzato_gare: nomeVisualizzatoGare || activeTeam.nome_squadra,
-          squadra_fipav_ufficiale: squadraFipavUfficiale,
-          partite: mergedPartite,
-          classifica: activeTeam.classifica || classifica, // Non tocca la classifica!
-          tipo_classifica: (activeTeam as any).tipo_classifica || tipoClassifica || 'LINK_ESTERNO',
-          link_esterno_classifica: linkEsterno || fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-          nome_portale_esterno: detectedPortaleName
-        } as any);
-
-        await loadAllData();
-        closePasteModal();
-        showToast(`Calendario gare aggiornato con successo (${res.partite.length} partite caricate)! La classifica e la modalità link esterno sono rimaste invariate.`, "success");
-        return;
-      }
-
-      if (mode === 'ONLY_CLASSIFICA') {
-        if (res.classifica.length === 0) {
-          showToast("Nessuna classifica trovata nel testo incollato. Se vuoi aggiornare anche le gare, clicca 'Aggiorna Tutto'.", "error");
-          return;
-        }
-        setClassifica(res.classifica);
-        await updateSquadraFipavData(activeTeam.id, {
-          fipav_url: fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-          nome_visualizzato_gare: nomeVisualizzatoGare || activeTeam.nome_squadra,
-          squadra_fipav_ufficiale: squadraFipavUfficiale,
-          classifica: res.classifica,
-          partite: partite, // Calendario esistente intatto!
-          tipo_classifica: 'FIPAV_SYNC',
-          link_esterno_classifica: linkEsterno || fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-          nome_portale_esterno: detectedPortaleName
-        } as any);
-
-        // Aggiorna anche la Prossima Gara sulla Home con la prima non disputata del calendario
-        const upcoming = (partite || []).find(p => !p.terminata);
+      if (mode !== 'ONLY_GARE') {
+        const upcoming = nextPartite.find(p => !p.terminata);
         if (upcoming && activeTeam.nome_squadra.toLowerCase().includes('serie d')) {
           const isMaschile = getGenereSquadra(activeTeam) === 'M';
           await updateProssimaGara({
@@ -339,65 +327,94 @@ export default function TabGareFipav({
             logo_nva: OFFICIAL_NVA_LOGO
           });
         }
-
-        await loadAllData();
-        closePasteModal();
-        showToast(`Classifica aggiornata (${res.classifica.length} squadre)! Il calendario e tutti i risultati esistenti sono rimasti invariati.`, "success");
-        return;
-      }
-
-      // Aggiornamento completo con Merge Intelligente ('ALL')
-      const newClassifica = res.classifica.length > 0 ? res.classifica : classifica;
-      const mergedPartite = mergePartite(partite, res.partite);
-
-      setClassifica(newClassifica);
-      setPartite(mergedPartite);
-
-      // Se l'utente ha impostato 'LINK_ESTERNO' o 'DISABILITATA', rispettiamo la sua scelta
-      const currentTipo = (activeTeam as any).tipo_classifica || tipoClassifica;
-      const targetTipoClassifica = (currentTipo === 'LINK_ESTERNO' || currentTipo === 'DISABILITATA') 
-        ? currentTipo 
-        : 'FIPAV_SYNC';
-
-      await updateSquadraFipavData(activeTeam.id, {
-        fipav_url: fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-        nome_visualizzato_gare: nomeVisualizzatoGare || activeTeam.nome_squadra,
-        squadra_fipav_ufficiale: squadraFipavUfficiale,
-        classifica: newClassifica,
-        partite: mergedPartite,
-        tipo_classifica: targetTipoClassifica,
-        link_esterno_classifica: linkEsterno || fipavUrl || res.detectedUrl || activeTeam.fipav_url,
-        nome_portale_esterno: detectedPortaleName
-      } as any);
-
-      // Aggiorna la Prossima Gara sulla Home con la prima non disputata
-      const upcoming = mergedPartite.find(p => !p.terminata);
-      if (upcoming && activeTeam.nome_squadra.toLowerCase().includes('serie d')) {
-        const isMaschile = getGenereSquadra(activeTeam) === 'M';
-        await updateProssimaGara({
-          id: isMaschile ? 'serie_d_maschile' : 'serie_d_femminile',
-          categoria: isMaschile ? 'Serie D Maschile' : 'Serie D Femminile',
-          avversario: upcoming.avversario,
-          data_ora: `${upcoming.data} ${upcoming.ora}`,
-          luogo: upcoming.luogo || 'Impianto NVA, Forlì',
-          link_mappa: upcoming.link_mappa || '',
-          giornata: upcoming.giornata,
-          casa: upcoming.casa,
-          punti_nva: null,
-          punti_avversario: null,
-          logo_avversario: upcoming.logo_avversario || getKnownTeamLogo(upcoming.avversario) || '',
-          logo_casa: upcoming.casa ? OFFICIAL_NVA_LOGO : (upcoming.logo_casa || upcoming.logo_avversario || getKnownTeamLogo(upcoming.avversario) || ''),
-          logo_nva: OFFICIAL_NVA_LOGO
-        });
       }
 
       await loadAllData();
+      const modeLabel = getModeLabel(mode);
+      setLastSyncReport({
+        teamId: activeTeam.id,
+        teamName: activeTeam.nome_squadra,
+        modeLabel,
+        timestamp: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }),
+        diff
+      });
       closePasteModal();
-      showToast(`Dati sincronizzati con successo: Classifica (${newClassifica.length} squadre) e Calendario (${mergedPartite.length} gare unite proteggendo i risultati)!`, "success");
+
+      if (!diff.hasChanges) {
+        showToast("Nessuna modifica: sito già allineato alla FIPAV.", "info");
+      } else {
+        const shortPreview = diff.summaryLines.slice(0, 2).join(' • ');
+        const extraCount = diff.summaryLines.length > 2 ? ` (+${diff.summaryLines.length - 2} altre)` : '';
+        showToast(`Sync (${modeLabel}) applicata: ${shortPreview}${extraCount}`, "success");
+      }
     } catch (err: any) {
-      showToast(`Errore parsing: ${err.message}`, "error");
+      console.error(err);
+      showToast(`Errore salvataggio sync: ${err?.message || 'verifica connessione'}`, "error");
     } finally {
       setIsImportingHtml(false);
+    }
+  };
+
+  // Handle 1-Click FIPAV Scraping & Preview
+  const handleSyncFipav = async () => {
+    if (!fipavUrl || !fipavUrl.startsWith('http')) {
+      showToast("Inserisci un URL valido che inizi con http:// o https://", "error");
+      return;
+    }
+
+    try {
+      setIsSyncing(true);
+      showToast(`Scaricamento dati FIPAV in corso per ${activeTeam.nome_squadra}...`, "info");
+
+      const res = await scrapeFipavFullData(fipavUrl, activeTeam.nome_squadra, squadraFipavUfficiale);
+
+      prepareSyncPreview({
+        mode: 'ALL',
+        sourceLabel: fipavUrl,
+        parsedClassifica: res.classifica,
+        parsedPartite: res.partite,
+        detectedUrl: fipavUrl
+      });
+    } catch (err: any) {
+      console.error(err);
+      showToast(err.message || "Errore durante la sincronizzazione da FIPAV.", "error");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Handle Pasted HTML / Source File Extraction -> Prepara Anteprima Diff
+  const handleImportPastedHtml = (mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE' = 'ALL') => {
+    if (isImportingHtml) return;
+    if (!pastedHtml.trim()) {
+      showToast("Incolla prima il codice sorgente o carica il file della pagina FIPAV o CSI.", "error");
+      return;
+    }
+    try {
+      const res = parseFipavHtml(pastedHtml, activeTeam.nome_squadra, squadraFipavUfficiale);
+      if (res.classifica.length === 0 && res.partite.length === 0) {
+        showToast("Nessun dato riconosciuto nel testo incollato. Assicurati di copiare la pagina o la tabella del campionato (FIPAV o CSI).", "error");
+        return;
+      }
+
+      if (mode === 'ONLY_GARE' && res.partite.length === 0) {
+        showToast("Nessuna gara trovata nel sorgente. Se vuoi aggiornare la classifica, usa 'Aggiorna Solo Classifica'.", "error");
+        return;
+      }
+      if (mode === 'ONLY_CLASSIFICA' && res.classifica.length === 0) {
+        showToast("Nessuna classifica trovata nel sorgente. Se vuoi aggiornare anche le gare, clicca 'Aggiorna Tutto'.", "error");
+        return;
+      }
+
+      prepareSyncPreview({
+        mode,
+        sourceLabel: uploadedFileName ? `File: ${uploadedFileName}` : 'Sorgente HTML incollato',
+        parsedClassifica: res.classifica,
+        parsedPartite: res.partite,
+        detectedUrl: res.detectedUrl
+      });
+    } catch (err: any) {
+      showToast(`Errore parsing: ${err.message}`, "error");
     }
   };
 
@@ -694,6 +711,52 @@ export default function TabGareFipav({
                 </button>
               </div>
             </div>
+
+            {/* RIEPILOGO DETTAGLIATO POST-SINCRONIZZAZIONE (Punto 4) */}
+            {lastSyncReport && lastSyncReport.teamId === activeTeam.id && (
+              <div
+                data-testid="fipav-post-sync-summary"
+                className={`rounded-2xl p-4 border shadow-sm space-y-2.5 ${
+                  lastSyncReport.diff.hasChanges
+                    ? 'bg-emerald-950/95 border-emerald-500/40 text-emerald-50'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-200'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${lastSyncReport.diff.hasChanges ? 'text-emerald-400' : 'text-zinc-400'}`} />
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider">
+                        Riepilogo Sync ({lastSyncReport.modeLabel}) • {lastSyncReport.timestamp}
+                      </p>
+                      <p className="text-[11px] opacity-80">
+                        {lastSyncReport.diff.hasChanges
+                          ? `${lastSyncReport.diff.matchChanges.length} variazioni gare • ${lastSyncReport.diff.standingsChanges.length} variazioni classifica`
+                          : 'Nessuna modifica: sito già allineato alla FIPAV'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLastSyncReport(null)}
+                    className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                    title="Chiudi riepilogo"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {lastSyncReport.diff.summaryLines.length > 0 && (
+                  <ul className="space-y-1 text-xs font-mono bg-black/30 rounded-xl p-3 max-h-48 overflow-y-auto border border-white/10">
+                    {lastSyncReport.diff.summaryLines.map((line, i) => (
+                      <li key={i} className="leading-relaxed">
+                        • {line}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {/* ========================================================================= */}
             {/* SEZIONE 1: CALENDARIO GARE */}
@@ -1457,7 +1520,9 @@ export default function TabGareFipav({
                 </span>
                 <h3 className="text-base font-bold text-white flex items-center gap-2 mt-0.5">
                   <Code className="w-5 h-5 text-brand-yellow" />
-                  Sincronizzazione da Sorgente FIPAV o CSI
+                  {pendingPreview
+                    ? `Anteprima Modifiche (${getModeLabel(pendingPreview.mode)})`
+                    : 'Sincronizzazione da Sorgente FIPAV o CSI'}
                 </h3>
               </div>
               <button
@@ -1469,6 +1534,150 @@ export default function TabGareFipav({
               </button>
             </div>
 
+            {pendingPreview ? (
+              <div data-testid="fipav-preview-panel" className="space-y-4">
+                <div className="p-3 bg-zinc-900 border border-zinc-800 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-zinc-300">
+                    Sorgente: <b className="text-brand-yellow">{pendingPreview.sourceLabel}</b>
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    {pendingPreview.nextClassifica.length} squadre • {pendingPreview.nextPartite.length} gare totali
+                  </span>
+                </div>
+
+                {/* Avvisi Anomalie / Sicurezza */}
+                {pendingPreview.diff.warnings.length > 0 && (
+                  <div className="p-3.5 bg-amber-500/15 border border-amber-500/40 rounded-xl space-y-1.5 text-xs text-amber-200">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-300 uppercase text-[11px]">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>Controlla prima di confermare</span>
+                    </div>
+                    <ul className="space-y-1 text-[11px] list-disc list-inside">
+                      {pendingPreview.diff.warnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Diff o Nessuna Modifica */}
+                {!pendingPreview.diff.hasChanges ? (
+                  <div className="p-5 bg-zinc-900/80 border border-zinc-700 rounded-xl text-center space-y-1.5">
+                    <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                    <p className="text-sm font-bold text-white">
+                      Nessuna modifica rilevata
+                    </p>
+                    <p className="text-xs text-zinc-400">
+                      Il sito è già allineato ai dati della sorgente FIPAV/CSI selezionata.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {pendingPreview.diff.matchChanges.length > 0 && (
+                      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-brand-yellow flex items-center gap-1.5">
+                          <Calendar className="w-4 h-4" />
+                          <span>Variazioni Gare ({pendingPreview.diff.matchChanges.length})</span>
+                        </p>
+                        <ul className="space-y-1.5 max-h-44 overflow-y-auto text-xs font-mono">
+                          {pendingPreview.diff.matchChanges.map((mc, i) => (
+                            <li key={i} className="flex items-start gap-2 text-zinc-200 bg-black/30 px-2.5 py-1.5 rounded-lg">
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 mt-0.5 ${
+                                mc.kind === 'result'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : mc.kind === 'added'
+                                    ? 'bg-sky-500/20 text-sky-300'
+                                    : 'bg-amber-500/20 text-amber-300'
+                              }`}>
+                                {mc.kind === 'result' ? 'RISULTATO' : mc.kind === 'added' ? 'NUOVA' : 'ORARIO/DATA'}
+                              </span>
+                              <span>{mc.summary}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {pendingPreview.diff.standingsChanges.length > 0 && (
+                      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                          <Trophy className="w-4 h-4" />
+                          <span>Variazioni Classifica ({pendingPreview.diff.standingsChanges.length})</span>
+                        </p>
+                        <ul className="space-y-1.5 max-h-44 overflow-y-auto text-xs font-mono">
+                          {pendingPreview.diff.standingsChanges.map((sc, i) => (
+                            <li
+                              key={i}
+                              className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg ${
+                                sc.isMyTeam
+                                  ? 'bg-amber-500/15 text-amber-200 border border-amber-500/30 font-bold'
+                                  : 'bg-black/30 text-zinc-200'
+                              }`}
+                            >
+                              {sc.isMyTeam && <span className="text-brand-yellow shrink-0">★</span>}
+                              <span>{sc.summary}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="p-2.5 bg-zinc-900/60 border border-zinc-800 rounded-xl text-[11px] text-zinc-400 flex items-center gap-1.5">
+                  <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span><b>Protezione Intelligente attiva:</b> i risultati già presenti su gare scoperte e i link Google Maps restano protetti.</span>
+                </div>
+
+                {/* Pulsanti Conferma Anteprima */}
+                <div className="pt-3 border-t border-zinc-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="fipav-preview-back"
+                    disabled={isImportingHtml}
+                    onClick={() => setPendingPreview(null)}
+                    className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 font-bold text-xs uppercase cursor-pointer"
+                  >
+                    ← Modifica Sorgente
+                  </button>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    {!pendingPreview.diff.hasChanges && (
+                      <button
+                        type="button"
+                        disabled={isImportingHtml}
+                        onClick={closePasteModal}
+                        className="px-4 py-2.5 rounded-xl bg-zinc-700 hover:bg-zinc-600 text-white font-bold text-xs uppercase cursor-pointer"
+                      >
+                        Chiudi (nessuna modifica)
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="fipav-preview-confirm"
+                      disabled={isImportingHtml}
+                      onClick={handleConfirmSyncPreview}
+                      className={`font-bold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow-lg cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${
+                        pendingPreview.diff.hasChanges
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30'
+                          : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700'
+                      }`}
+                    >
+                      {isImportingHtml ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                      <span>
+                        {isImportingHtml
+                          ? 'Salvataggio...'
+                          : pendingPreview.diff.hasChanges
+                            ? 'Conferma e Applica'
+                            : 'Salva comunque'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="space-y-3">
               <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 space-y-2 text-xs">
                 <p className="text-zinc-200 font-semibold">
@@ -1639,13 +1848,15 @@ export default function TabGareFipav({
                   onClick={() => handleImportPastedHtml('ALL')}
                   disabled={!pastedHtml.trim() || isImportingHtml}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-emerald-900/30 cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="Aggiorna sia il calendario gare che la classifica in un click"
+                  title="Anteprima delle modifiche e aggiornamento calendario gare e classifica"
                 >
                   {isImportingHtml ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   <span>{isImportingHtml ? 'Sincronizzazione...' : 'Aggiorna Tutto'}</span>
                 </button>
               </div>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

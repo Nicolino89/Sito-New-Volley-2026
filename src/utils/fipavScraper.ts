@@ -1126,3 +1126,255 @@ export function mergePartite(
   return merged;
 }
 
+export interface FipavMatchChange {
+  kind: 'added' | 'result' | 'schedule';
+  giornata: string;
+  avversario: string;
+  summary: string;
+}
+
+export interface FipavStandingsChange {
+  kind: 'moved' | 'points' | 'added' | 'removed';
+  squadra: string;
+  isMyTeam?: boolean;
+  summary: string;
+}
+
+export interface FipavSyncDiff {
+  hasChanges: boolean;
+  matchChanges: FipavMatchChange[];
+  standingsChanges: FipavStandingsChange[];
+  warnings: string[];
+  summaryLines: string[];
+}
+
+export function computeFipavSyncDiff(params: {
+  mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE';
+  prevPartite: PartitaCampionato[];
+  nextPartite: PartitaCampionato[];
+  prevClassifica: RigaClassifica[];
+  nextClassifica: RigaClassifica[];
+  parsedMatchesCount: number;
+  parsedStandingsCount: number;
+  officialTeamName?: string;
+}): FipavSyncDiff {
+  const {
+    mode,
+    prevPartite = [],
+    nextPartite = [],
+    prevClassifica = [],
+    nextClassifica = [],
+    parsedMatchesCount,
+    parsedStandingsCount,
+    officialTeamName
+  } = params;
+
+  const matchChanges: FipavMatchChange[] = [];
+  const standingsChanges: FipavStandingsChange[] = [];
+  const warnings: string[] = [];
+
+  const normTeam = (s?: string) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const cleanGiornataNum = (g?: string) => (g || '').replace(/[^0-9]/g, '');
+
+  // Warnings su anomalie sorgente
+  if (mode === 'ALL' && parsedMatchesCount === 0) {
+    warnings.push('Attenzione: nessuna gara trovata nella sorgente (verrà aggiornata solo la classifica).');
+  }
+  if (mode === 'ALL' && parsedStandingsCount === 0) {
+    warnings.push('Attenzione: nessuna classifica trovata nella sorgente (verranno aggiornate solo le gare).');
+  }
+  if (mode !== 'ONLY_GARE' && !officialTeamName?.trim() && nextClassifica.length > 0) {
+    warnings.push('Squadra Ufficiale nel Girone FIPAV non selezionata: il contrassegno ★ in classifica potrebbe finire sulle righe sbagliate.');
+  }
+
+  // Controllo coerenza girone su classifica
+  if (mode !== 'ONLY_GARE' && prevClassifica.length >= 4 && nextClassifica.length >= 4) {
+    const prevSet = new Set(prevClassifica.map(r => normTeam(r.squadra)).filter(Boolean));
+    const overlap = nextClassifica.filter(r => prevSet.has(normTeam(r.squadra))).length;
+    if (overlap < Math.min(2, Math.floor(prevClassifica.length / 2))) {
+      warnings.push('ATTENZIONE POSSIBILE GIRONE SBAGLIATO: pochissime squadre coincidono con la classifica attuale!');
+    }
+  }
+
+  // Controllo coerenza girone su calendario
+  if (mode !== 'ONLY_CLASSIFICA' && prevPartite.length >= 4 && nextPartite.length >= 4) {
+    const prevAdvSet = new Set(prevPartite.map(m => normTeam(m.avversario)).filter(Boolean));
+    const overlapAdv = nextPartite.filter(m => prevAdvSet.has(normTeam(m.avversario))).length;
+    if (overlapAdv === 0) {
+      warnings.push('ATTENZIONE POSSIBILE GIRONE SBAGLIATO: nessun avversario coincide con il calendario attuale!');
+    }
+  }
+
+  // 1. Diff Gare
+  if (mode !== 'ONLY_CLASSIFICA') {
+    const usedPrevIndices = new Set<number>();
+
+    const findPrevMatchIdx = (m: PartitaCampionato): number => {
+      if (m.id) {
+        const byId = prevPartite.findIndex((p, idx) => !usedPrevIndices.has(idx) && p.id && p.id === m.id);
+        if (byId !== -1) return byId;
+      }
+      const gNum = cleanGiornataNum(m.giornata);
+      const adv = normTeam(m.avversario);
+      if (gNum) {
+        const byGiornataAndAdv = prevPartite.findIndex((p, idx) =>
+          !usedPrevIndices.has(idx) &&
+          cleanGiornataNum(p.giornata) === gNum &&
+          adv && (normTeam(p.avversario).includes(adv) || adv.includes(normTeam(p.avversario)))
+        );
+        if (byGiornataAndAdv !== -1) return byGiornataAndAdv;
+
+        const byGiornata = prevPartite.findIndex((p, idx) => !usedPrevIndices.has(idx) && cleanGiornataNum(p.giornata) === gNum);
+        if (byGiornata !== -1) return byGiornata;
+      }
+      if (adv) {
+        return prevPartite.findIndex((p, idx) =>
+          !usedPrevIndices.has(idx) &&
+          Boolean(p.casa) === Boolean(m.casa) &&
+          (normTeam(p.avversario).includes(adv) || adv.includes(normTeam(p.avversario)))
+        );
+      }
+      return -1;
+    };
+
+    for (const nextM of nextPartite) {
+      const matchIdx = findPrevMatchIdx(nextM);
+      const gLabel = nextM.giornata || 'Gara';
+      const vsLabel = `${nextM.casa ? 'vs' : '@'} ${nextM.avversario}`;
+
+      if (matchIdx === -1) {
+        const nextRes = (nextM.risultato || '').trim();
+        matchChanges.push({
+          kind: 'added',
+          giornata: gLabel,
+          avversario: nextM.avversario,
+          summary: `${gLabel} ${vsLabel}: aggiunta${nextRes && nextRes !== '-' ? ` (${nextRes})` : ` (${nextM.data}${nextM.ora ? ` ${nextM.ora}` : ''})`}`
+        });
+        continue;
+      }
+
+      usedPrevIndices.add(matchIdx);
+      const prevM = prevPartite[matchIdx];
+      const prevRes = (prevM.risultato || '').replace(/\s+/g, ' ').trim();
+      const nextRes = (nextM.risultato || '').replace(/\s+/g, ' ').trim();
+      const prevHasScore = Boolean(prevRes && prevRes !== '-' && prevM.terminata);
+      const nextHasScore = Boolean(nextRes && nextRes !== '-' && nextM.terminata);
+
+      if ((nextHasScore && !prevHasScore) || (prevHasScore && nextHasScore && prevRes !== nextRes)) {
+        matchChanges.push({
+          kind: 'result',
+          giornata: gLabel,
+          avversario: nextM.avversario,
+          summary: `${gLabel} ${vsLabel}: ${prevHasScore ? `${prevRes} → ` : ''}${nextRes}`
+        });
+      } else {
+        const detailChanges: string[] = [];
+        if ((prevM.data || '').trim() !== (nextM.data || '').trim() && nextM.data) {
+          detailChanges.push(`data ${prevM.data || '-'} → ${nextM.data}`);
+        }
+        if ((prevM.ora || '').trim() !== (nextM.ora || '').trim() && nextM.ora) {
+          detailChanges.push(`ora ${prevM.ora || '-'} → ${nextM.ora}`);
+        }
+        if ((prevM.parzialiSet || '').trim() !== (nextM.parzialiSet || '').trim() && nextM.parzialiSet) {
+          detailChanges.push(`parziali ${nextM.parzialiSet}`);
+        }
+        if (detailChanges.length > 0) {
+          matchChanges.push({
+            kind: 'schedule',
+            giornata: gLabel,
+            avversario: nextM.avversario,
+            summary: `${gLabel} ${vsLabel}: ${detailChanges.join(', ')}`
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Diff Classifica
+  if (mode !== 'ONLY_GARE') {
+    const prevByTeam = new Map<string, RigaClassifica>();
+    prevClassifica.forEach(r => {
+      const k = normTeam(r.squadra);
+      if (k) prevByTeam.set(k, r);
+    });
+    const nextByTeam = new Map<string, RigaClassifica>();
+    nextClassifica.forEach(r => {
+      const k = normTeam(r.squadra);
+      if (k) nextByTeam.set(k, r);
+    });
+
+    for (const nextR of nextClassifica) {
+      const k = normTeam(nextR.squadra);
+      const prevR = prevByTeam.get(k);
+      if (!prevR) {
+        standingsChanges.push({
+          kind: 'added',
+          squadra: nextR.squadra,
+          isMyTeam: nextR.isMyTeam,
+          summary: `${nextR.squadra}: inserita al ${nextR.pos}° posto (${nextR.punti} pt)`
+        });
+        continue;
+      }
+
+      const posChanged = prevR.pos !== nextR.pos;
+      const ptsChanged = prevR.punti !== nextR.punti;
+      const statsChanged =
+        prevR.giocate !== nextR.giocate ||
+        prevR.vinte !== nextR.vinte ||
+        prevR.perse !== nextR.perse ||
+        (prevR.setVinti ?? 0) !== (nextR.setVinti ?? 0) ||
+        (prevR.setPersi ?? 0) !== (nextR.setPersi ?? 0);
+
+      if (posChanged || ptsChanged || statsChanged) {
+        const parts: string[] = [];
+        if (posChanged) parts.push(`${prevR.pos}ª → ${nextR.pos}ª`);
+        else parts.push(`${nextR.pos}ª`);
+
+        if (ptsChanged) {
+          const delta = nextR.punti - prevR.punti;
+          parts.push(`${prevR.punti} → ${nextR.punti} pt (${delta >= 0 ? `+${delta}` : delta})`);
+        } else if (statsChanged) {
+          parts.push(`${nextR.giocate}G ${nextR.vinte}V-${nextR.perse}P (${nextR.setVinti ?? 0}:${nextR.setPersi ?? 0} set)`);
+        }
+
+        standingsChanges.push({
+          kind: posChanged ? 'moved' : 'points',
+          squadra: nextR.squadra,
+          isMyTeam: nextR.isMyTeam,
+          summary: `${nextR.squadra}: ${parts.join(', ')}`
+        });
+      }
+    }
+
+    for (const prevR of prevClassifica) {
+      if (!nextByTeam.has(normTeam(prevR.squadra))) {
+        standingsChanges.push({
+          kind: 'removed',
+          squadra: prevR.squadra,
+          isMyTeam: prevR.isMyTeam,
+          summary: `${prevR.squadra}: rimossa dalla classifica`
+        });
+      }
+    }
+
+    // Metti prima la nostra squadra nelle variazioni classifica
+    standingsChanges.sort((a, b) => Number(Boolean(b.isMyTeam)) - Number(Boolean(a.isMyTeam)));
+  }
+
+  const hasChanges = matchChanges.length > 0 || standingsChanges.length > 0;
+  const summaryLines = hasChanges
+    ? [
+        ...matchChanges.map(m => m.summary),
+        ...standingsChanges.map(s => s.summary)
+      ]
+    : ['Nessuna modifica: sito già allineato alla sorgente FIPAV/CSI.'];
+
+  return {
+    hasChanges,
+    matchChanges,
+    standingsChanges,
+    warnings,
+    summaryLines
+  };
+}
+
