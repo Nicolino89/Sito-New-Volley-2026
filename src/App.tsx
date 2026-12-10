@@ -458,6 +458,7 @@ export default function App() {
   const initialCache = React.useMemo(() => getInitialCache(), []);
 
   const [loading, setLoading] = useState(!initialCache);
+  const [isFetchingData, setIsFetchingData] = useState(true);
   const [showSplash, setShowSplash] = useState(!initialCache);
 
   const [squadreAll, setSquadreAll] = useState<RosaSquadra[]>(initialCache?.squadreAll || []);
@@ -566,6 +567,7 @@ export default function App() {
 
   // Fetch all platform data (silent update when editing so views stay mounted)
   const loadAllData = async (showFullLoading = false) => {
+    setIsFetchingData(true);
     try {
       if (showFullLoading && !initialCache) {
         setLoading(true);
@@ -662,6 +664,7 @@ export default function App() {
       showToast("Errore durante il caricamento dei dati.", "error");
     } finally {
       setLoading(false);
+      setIsFetchingData(false);
       setTimeout(() => setShowSplash(false), 200);
     }
   };
@@ -1024,7 +1027,7 @@ export default function App() {
                         }
                         return path === '/squadre' || path === '/squadre/'
                           ? <Squadre squadre={squadreAll} />
-                          : <SquadraDetail squadre={squadreAll} giocatori={giocatoriAll} />;
+                          : <SquadraDetail squadre={squadreAll} giocatori={giocatoriAll} isLoading={loading || isFetchingData} />;
                       }
                       if (path.startsWith('/news')) return <News newsAll={newsAll} squadreAll={squadreAll} />;
                       if (path.startsWith('/camp-tornei') || path.startsWith('/eventi')) {

@@ -20,7 +20,10 @@ import {
   CheckCircle2,
   ChevronRight,
   Code,
-  FileText
+  FileText,
+  Upload,
+  AlertTriangle,
+  Loader2
 } from 'lucide-react';
 import { 
   RosaSquadra, 
@@ -83,9 +86,55 @@ export default function TabGareFipav({
   const [editingMatch, setEditingMatch] = useState<PartitaCampionato | null>(null);
   const [isNewMatch, setIsNewMatch] = useState(false);
 
-  // HTML Paste Modal State
+  // HTML Paste / File Upload Modal State
   const [showHtmlPaste, setShowHtmlPaste] = useState(false);
   const [pastedHtml, setPastedHtml] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
+  const [isImportingHtml, setIsImportingHtml] = useState(false);
+  const [isDragOverSource, setIsDragOverSource] = useState(false);
+
+  const closePasteModal = () => {
+    setShowHtmlPaste(false);
+    setPastedHtml('');
+    setUploadedFileName(null);
+    setIsDragOverSource(false);
+  };
+
+  const handleLoadSourceFile = async (file: File) => {
+    const lowerName = file.name.toLowerCase();
+    const validExt = lowerName.endsWith('.html') || lowerName.endsWith('.htm') || lowerName.endsWith('.txt');
+    const validMime = file.type.startsWith('text/') || file.type === 'application/xhtml+xml' || file.type === '';
+    if (!validExt && !validMime) {
+      showToast("Seleziona un file sorgente .html, .htm o .txt valido.", "error");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("Il file supera il limite massimo di 10 MB.", "error");
+      return;
+    }
+    try {
+      setIsReadingFile(true);
+      const buffer = await file.arrayBuffer();
+      let decoded = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+      if (decoded.includes('\uFFFD')) {
+        decoded = new TextDecoder('windows-1252').decode(buffer);
+      }
+      decoded = decoded.replace(/^\uFEFF/, '');
+      if (!decoded.trim()) {
+        showToast("Il file selezionato è vuoto.", "error");
+        return;
+      }
+      setPastedHtml(decoded);
+      setUploadedFileName(file.name);
+      showToast(`File "${file.name}" caricato (${decoded.length.toLocaleString('it-IT')} caratteri).`, "success");
+    } catch (err: any) {
+      console.error("Errore lettura file sorgente:", err);
+      showToast("Impossibile leggere il file selezionato: " + (err?.message || ''), "error");
+    } finally {
+      setIsReadingFile(false);
+    }
+  };
 
   // Sync state when active team changes
   useEffect(() => {
@@ -201,11 +250,13 @@ export default function TabGareFipav({
 
   // Handle Pasted HTML / Source Extraction
   const handleImportPastedHtml = async (mode: 'ALL' | 'ONLY_CLASSIFICA' | 'ONLY_GARE' = 'ALL') => {
+    if (isImportingHtml) return;
     if (!pastedHtml.trim()) {
-      showToast("Incolla prima il codice sorgente o il testo della pagina FIPAV o CSI.", "error");
+      showToast("Incolla prima il codice sorgente o carica il file della pagina FIPAV o CSI.", "error");
       return;
     }
     try {
+      setIsImportingHtml(true);
       const res = parseFipavHtml(pastedHtml, activeTeam.nome_squadra, squadraFipavUfficiale);
       if (res.classifica.length === 0 && res.partite.length === 0) {
         showToast("Nessun dato riconosciuto nel testo incollato. Assicurati di copiare la pagina o la tabella del campionato (FIPAV o CSI).", "error");
@@ -246,8 +297,7 @@ export default function TabGareFipav({
         } as any);
 
         await loadAllData();
-        setShowHtmlPaste(false);
-        setPastedHtml('');
+        closePasteModal();
         showToast(`Calendario gare aggiornato con successo (${res.partite.length} partite caricate)! La classifica e la modalità link esterno sono rimaste invariate.`, "success");
         return;
       }
@@ -291,8 +341,7 @@ export default function TabGareFipav({
         }
 
         await loadAllData();
-        setShowHtmlPaste(false);
-        setPastedHtml('');
+        closePasteModal();
         showToast(`Classifica aggiornata (${res.classifica.length} squadre)! Il calendario e tutti i risultati esistenti sono rimasti invariati.`, "success");
         return;
       }
@@ -343,11 +392,12 @@ export default function TabGareFipav({
       }
 
       await loadAllData();
-      setShowHtmlPaste(false);
-      setPastedHtml('');
+      closePasteModal();
       showToast(`Dati sincronizzati con successo: Classifica (${newClassifica.length} squadre) e Calendario (${mergedPartite.length} gare unite proteggendo i risultati)!`, "success");
     } catch (err: any) {
       showToast(`Errore parsing: ${err.message}`, "error");
+    } finally {
+      setIsImportingHtml(false);
     }
   };
 
@@ -972,6 +1022,20 @@ export default function TabGareFipav({
                       </div>
                     </div>
 
+                    {classifica.length > 0 && !squadraFipavUfficiale.trim() && (
+                      <div className="p-3.5 bg-amber-500/15 border border-amber-500/40 rounded-xl flex items-start gap-2.5 text-xs text-amber-200">
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-amber-300 uppercase tracking-wide text-[11px]">
+                            Attenzione: Squadra Ufficiale non selezionata
+                          </p>
+                          <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                            Il menu "Squadra Ufficiale nel Girone FIPAV" è ancora vuoto: il contrassegno ★ in classifica potrebbe finire sulle righe sbagliate. Seleziona la nostra squadra dal menu qui sopra oppure clicca <b>☆ Seleziona</b> nella tabella qui sotto.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex justify-between items-center bg-zinc-950/50 p-3 border border-zinc-800 rounded-xl mt-2">
                       <div className="flex gap-2">
                         <button
@@ -1043,6 +1107,8 @@ export default function TabGareFipav({
                                 <th className="p-2.5 text-center w-14">Gare</th>
                                 <th className="p-2.5 text-center w-14">Vinte</th>
                                 <th className="p-2.5 text-center w-14">Perse</th>
+                                <th className="p-2.5 text-center w-14" title="Set Vinti">SV</th>
+                                <th className="p-2.5 text-center w-14" title="Set Persi">SP</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100 font-mono">
@@ -1070,6 +1136,8 @@ export default function TabGareFipav({
                                   <td className="p-2.5 text-center text-zinc-600">{row.giocate}</td>
                                   <td className="p-2.5 text-center text-emerald-700">{row.vinte}</td>
                                   <td className="p-2.5 text-center text-rose-700">{row.perse}</td>
+                                  <td className="p-2.5 text-center text-zinc-700">{row.setVinti ?? '-'}</td>
+                                  <td className="p-2.5 text-center text-zinc-500">{row.setPersi ?? '-'}</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -1394,7 +1462,7 @@ export default function TabGareFipav({
               </div>
               <button
                 type="button"
-                onClick={() => setShowHtmlPaste(false)}
+                onClick={closePasteModal}
                 className="text-zinc-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1404,11 +1472,11 @@ export default function TabGareFipav({
             <div className="space-y-3">
               <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 space-y-2 text-xs">
                 <p className="text-zinc-200 font-semibold">
-                  Come aggiornare in 3 passaggi:
+                  Come aggiornare:
                 </p>
                 <ol className="list-decimal list-inside space-y-1 text-zinc-300">
                   <li>
-                    Apri la pagina del campionato su FIPAV o CSI{' '}
+                    Apri o scarica la pagina del campionato su FIPAV o CSI{' '}
                     {fipavUrl && (
                       <a
                         href={fipavUrl}
@@ -1420,9 +1488,71 @@ export default function TabGareFipav({
                       </a>
                     )}
                   </li>
-                  <li>Nel browser premi <b>Ctrl + U</b> (o tasto destro &rarr; <i>Visualizza sorgente pagina</i>)</li>
-                  <li>Premi <b>Ctrl + A</b> (seleziona tutto), poi <b>Ctrl + C</b> (copia) e incolla nel riquadro qui sotto:</li>
+                  <li>Usa <b>Carica file sorgente (.html/.txt)</b> qui sotto (consigliato per evitare tagli) oppure copia-incolla via <b>Ctrl + U</b> → <b>Ctrl + A</b> → <b>Ctrl + C</b></li>
                 </ol>
+              </div>
+
+              {/* Upload diretto file .html / .htm / .txt (con drag & drop) */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOverSource(true);
+                }}
+                onDragLeave={() => setIsDragOverSource(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOverSource(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) handleLoadSourceFile(file);
+                }}
+                className={`rounded-xl border border-dashed p-3 transition-colors ${
+                  isDragOverSource
+                    ? 'border-brand-yellow bg-brand-yellow/10'
+                    : 'border-zinc-700 bg-zinc-900/60 hover:border-brand-yellow/60'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-zinc-200 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-brand-yellow shrink-0" />
+                      <span>Carica file sorgente da PC (.html / .txt)</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                      {uploadedFileName
+                        ? `✓ Caricato: ${uploadedFileName} (${pastedHtml.length.toLocaleString('it-IT')} caratteri)`
+                        : 'Trascina qui la pagina HTML salvata oppure seleziona il file per riempire il campo in modo integro.'}
+                    </p>
+                  </div>
+                  <label className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider shrink-0 transition-colors cursor-pointer ${
+                    isReadingFile
+                      ? 'bg-zinc-800 text-amber-300 cursor-wait'
+                      : 'bg-brand-yellow hover:bg-yellow-400 text-black shadow'
+                  }`}>
+                    {isReadingFile ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Lettura...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Carica file sorgente</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      data-testid="fipav-file-input"
+                      accept=".html,.htm,.txt,text/html,text/plain"
+                      disabled={isReadingFile}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) handleLoadSourceFile(file);
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -1430,17 +1560,34 @@ export default function TabGareFipav({
                   <label className="font-bold text-zinc-300 uppercase tracking-wider text-[11px]">
                     Codice Sorgente HTML o Testo della Pagina:
                   </label>
-                  {pastedHtml && (
-                    <span className="text-emerald-400 font-mono text-[11px]">
-                      ✓ {pastedHtml.length.toLocaleString('it-IT')} caratteri incollati
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {pastedHtml && (
+                      <>
+                        <span className="text-emerald-400 font-mono text-[11px]">
+                          ✓ {pastedHtml.length.toLocaleString('it-IT')} caratteri
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPastedHtml('');
+                            setUploadedFileName(null);
+                          }}
+                          className="text-[10px] font-mono text-zinc-400 hover:text-red-300 underline cursor-pointer"
+                        >
+                          Svuota
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <textarea
-                  rows={8}
+                  rows={7}
                   value={pastedHtml}
-                  onChange={(e) => setPastedHtml(e.target.value)}
-                  placeholder="Incolla qui il codice sorgente (inizia con <!DOCTYPE html> o <html...)..."
+                  onChange={(e) => {
+                    setPastedHtml(e.target.value);
+                    if (uploadedFileName) setUploadedFileName(null);
+                  }}
+                  placeholder="Incolla qui il codice sorgente oppure carica un file .html/.txt qui sopra..."
                   className="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-3 text-xs font-mono text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-brand-yellow"
                 />
               </div>
@@ -1457,8 +1604,9 @@ export default function TabGareFipav({
             <div className="pt-3 border-t border-zinc-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setShowHtmlPaste(false)}
-                className="px-4 py-2 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer text-center"
+                disabled={isImportingHtml}
+                onClick={closePasteModal}
+                className="px-4 py-2 text-xs font-medium text-zinc-400 hover:text-white disabled:opacity-50 transition-colors cursor-pointer text-center"
               >
                 Annulla
               </button>
@@ -1467,7 +1615,7 @@ export default function TabGareFipav({
                 <button
                   type="button"
                   onClick={() => handleImportPastedHtml('ONLY_GARE')}
-                  disabled={!pastedHtml.trim()}
+                  disabled={!pastedHtml.trim() || isImportingHtml}
                   className="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 font-bold px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow cursor-pointer transition-all flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Aggiorna esclusivamente il calendario gare senza toccare o sostituire la classifica o la modalità link esterno"
                 >
@@ -1478,7 +1626,7 @@ export default function TabGareFipav({
                 <button
                   type="button"
                   onClick={() => handleImportPastedHtml('ONLY_CLASSIFICA')}
-                  disabled={!pastedHtml.trim()}
+                  disabled={!pastedHtml.trim() || isImportingHtml}
                   className="bg-zinc-800 hover:bg-zinc-700 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 font-bold px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow cursor-pointer transition-all flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Aggiorna esclusivamente la tabella classifica senza toccare le gare esistenti"
                 >
@@ -1489,12 +1637,12 @@ export default function TabGareFipav({
                 <button
                   type="button"
                   onClick={() => handleImportPastedHtml('ALL')}
-                  disabled={!pastedHtml.trim()}
+                  disabled={!pastedHtml.trim() || isImportingHtml}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-emerald-900/30 cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Aggiorna sia il calendario gare che la classifica in un click"
                 >
-                  <Check className="w-4 h-4" />
-                  <span>Aggiorna Tutto</span>
+                  {isImportingHtml ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>{isImportingHtml ? 'Sincronizzazione...' : 'Aggiorna Tutto'}</span>
                 </button>
               </div>
             </div>

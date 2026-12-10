@@ -70,9 +70,10 @@ interface StaffProfilo {
 interface SquadraDetailProps {
   squadre: RosaSquadra[];
   giocatori: Giocatore[];
+  isLoading?: boolean;
 }
 
-export default function SquadraDetail({ squadre, giocatori }: SquadraDetailProps) {
+export default function SquadraDetail({ squadre, giocatori, isLoading = false }: SquadraDetailProps) {
   const { teamId: routeTeamId } = useParams<{ teamId: string }>();
   const location = useLocation();
   const rawPathSegment = location.pathname.startsWith('/squadre/') ? location.pathname.split('/squadre/')[1] : undefined;
@@ -376,6 +377,14 @@ export default function SquadraDetail({ squadre, giocatori }: SquadraDetailProps
   }, [atletaParam, teamPlayers, giocatori]);
 
   if (!team) {
+    if (isLoading) {
+      return (
+        <div className="max-w-4xl mx-auto py-24 text-center space-y-4">
+          <div className="w-10 h-10 border-4 border-brand-yellow border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-zinc-500 font-mono text-xs uppercase tracking-widest">Caricamento scheda squadra...</p>
+        </div>
+      );
+    }
     return (
       <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
         <ShieldAlert className="w-16 h-16 text-brand-yellow mx-auto animate-bounce" />
